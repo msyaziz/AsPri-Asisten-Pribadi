@@ -76,6 +76,10 @@ describe('Checkpoint E — Frontend Web Dashboard, Export CSV & Reports', () => 
       '/js/pages/bot.js',
       '/js/pages/log.js',
       '/js/pages/pengaturan.js',
+      '/js/pages/laporan.js',
+      '/js/pages/hutang.js',
+      '/js/pages/tagihan.js',
+      '/js/pages/target.js',
     ];
     for (const page of pageModules) {
       const pageRes = await fetch(`${baseUrl}${page}`);

@@ -162,6 +162,52 @@ export async function undoAction(actionLogId, opts = {}) {
       );
       detail = restoreRes.rows[0];
     }
+  } else if (entity === 'debt') {
+    if (action === 'create') {
+      // Membatalkan pembuatan hutang/piutang -> soft delete
+      const delRes = await client.query(
+        'UPDATE debts SET deleted_at = now() WHERE id = $1 RETURNING *',
+        [entityId]
+      );
+      detail = delRes.rows[0];
+      const afterData = typeof logRow.after_data === 'string' ? JSON.parse(logRow.after_data) : logRow.after_data;
+      if (afterData?.transaction_id) {
+        await client.query('UPDATE transactions SET deleted_at = now() WHERE id = $1', [afterData.transaction_id]);
+      }
+    } else if (action === 'update') {
+      const beforeData = typeof logRow.before_data === 'string' ? JSON.parse(logRow.before_data) : logRow.before_data;
+      const res = await client.query(
+        `UPDATE debts
+         SET person = COALESCE($1, person),
+             amount = COALESCE($2, amount),
+             paid_amount = COALESCE($3, paid_amount),
+             due_date = $4,
+             note = $5,
+             status = COALESCE($6, status)
+         WHERE id = $7
+         RETURNING *`,
+        [
+          beforeData.person || null,
+          beforeData.amount !== undefined ? beforeData.amount.toString() : null,
+          beforeData.paid_amount !== undefined ? beforeData.paid_amount.toString() : null,
+          beforeData.due_date || null,
+          beforeData.note !== undefined ? beforeData.note : null,
+          beforeData.status || null,
+          entityId,
+        ]
+      );
+      detail = res.rows[0];
+      const afterData = typeof logRow.after_data === 'string' ? JSON.parse(logRow.after_data) : logRow.after_data;
+      if (afterData?.transaction_id) {
+        await client.query('UPDATE transactions SET deleted_at = now() WHERE id = $1', [afterData.transaction_id]);
+      }
+    } else if (action === 'delete') {
+      const restoreRes = await client.query(
+        'UPDATE debts SET deleted_at = NULL WHERE id = $1 RETURNING *',
+        [entityId]
+      );
+      detail = restoreRes.rows[0];
+    }
   } else {
     throw new Error(`Entitas '${entity}' belum mendukung undo.`);
   }

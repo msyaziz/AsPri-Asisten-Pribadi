@@ -44,6 +44,8 @@ export async function addTransaction(params, client = pool) {
     aiConfidence = null,
     waMessageId = null,
     botReplyId = null,
+    receiptId = null,
+    goalId = null,
   } = params;
 
   const numAmount = typeof amount === 'bigint' ? amount : BigInt(Math.round(Number(amount)));
@@ -79,8 +81,8 @@ export async function addTransaction(params, client = pool) {
     `INSERT INTO transactions (
        period_id, type, amount, category_id, pocket_id, note,
        tx_date, source, is_monthly_income, ai_confidence,
-       wa_message_id, bot_reply_id
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       wa_message_id, bot_reply_id, receipt_id, goal_id
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
      RETURNING *`,
     [
       periodId,
@@ -95,6 +97,8 @@ export async function addTransaction(params, client = pool) {
       aiConfidence,
       waMessageId,
       botReplyId,
+      receiptId,
+      goalId,
     ]
   );
   const transaction = {

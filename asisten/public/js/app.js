@@ -16,15 +16,23 @@ import { renderKategori } from './pages/kategori.js';
 import { renderBot } from './pages/bot.js';
 import { renderLog } from './pages/log.js';
 import { renderPengaturan } from './pages/pengaturan.js';
+import { renderLaporan } from './pages/laporan.js';
+import { renderHutang } from './pages/hutang.js';
+import { renderTagihan } from './pages/tagihan.js';
+import { renderTarget } from './pages/target.js';
 
 // Daftarkan rute-rute aplikasi
 registerRoute('#/login', renderLogin);
 registerRoute('#/', renderBeranda);
 registerRoute('#/transaksi', renderTransaksi);
 registerRoute('#/kantong', renderKantong);
+registerRoute('#/target', renderTarget);
+registerRoute('#/tagihan', renderTagihan);
+registerRoute('#/hutang', renderHutang);
 registerRoute('#/kalender', renderKalender);
 registerRoute('#/catatan', renderCatatan);
 registerRoute('#/kategori', renderKategori);
+registerRoute('#/laporan', renderLaporan);
 registerRoute('#/bot', renderBot);
 registerRoute('#/log', renderLog);
 registerRoute('#/pengaturan', renderPengaturan);

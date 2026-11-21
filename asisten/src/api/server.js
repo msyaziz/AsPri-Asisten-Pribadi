@@ -22,6 +22,11 @@ import { categoriesRouter, categoryRulesRouter } from './routes/categories.js';
 import { actionLogRouter, aiUsageRouter, pendingRouter } from './routes/logs.js';
 import settingsRouter from './routes/settings.js';
 import { reportsRouter, exportRouter } from './routes/reports.js';
+import receiptsRouter from './routes/receipts.js';
+import debtsRouter from './routes/debts.js';
+import billsRouter from './routes/bills.js';
+import goalsRouter from './routes/goals.js';
+import searchRouter from './routes/search.js';
 
 if (!BigInt.prototype.toJSON) {
   BigInt.prototype.toJSON = function () {
@@ -116,6 +121,11 @@ export function createServer() {
   app.use('/api/settings', requireAuth, settingsRouter);
   app.use('/api/reports', requireAuth, reportsRouter);
   app.use('/api/export', requireAuth, exportRouter);
+  app.use('/api/receipts', requireAuth, receiptsRouter);
+  app.use('/api/debts', requireAuth, debtsRouter);
+  app.use('/api/bills', requireAuth, billsRouter);
+  app.use('/api/goals', requireAuth, goalsRouter);
+  app.use('/api/search', requireAuth, searchRouter);
 
   // 404 handler API
   app.use('/api', (req, res) => {

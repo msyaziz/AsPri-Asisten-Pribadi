@@ -14,6 +14,8 @@ import { CONSTANTS } from '../config/constants.js';
 import { runReminderJob } from './reminders.js';
 import { runDailyBriefing, runWeeklyReport } from './briefing.js';
 import { expirePendingActions } from '../services/pendingActions.js';
+import { cleanOldReceipts } from '../services/receipts.js';
+import { processRecurringBills } from '../services/bills.js';
 
 const TZ = CONSTANTS.TIMEZONE;
 
@@ -131,6 +133,22 @@ export function initJobs() {
     )
   );
 
+  // 4b. Tagihan berulang (pengingat H-N & auto-post) – 08:00 WIB
+  cronTasks.push(
+    cron.schedule(
+      '0 8 * * *',
+      async () => {
+        try {
+          const jid = await getTargetJid();
+          await processRecurringBills({ targetJid: jid });
+        } catch (err) {
+          logger.warn({ err: err.message }, 'Error recurring bills job');
+        }
+      },
+      { timezone: TZ }
+    )
+  );
+
   // 5. Weekly report – Minggu 20:00 WIB
   cronTasks.push(
     cron.schedule(
@@ -175,6 +193,8 @@ export function initJobs() {
           await pool.query(
             `DELETE FROM notes WHERE deleted_at IS NOT NULL AND deleted_at < now() - interval '90 days'`
           );
+          // Hapus berkas struk fisik lebih dari 12 bulan
+          await cleanOldReceipts(12);
           logger.info('Cleanup job selesai.');
         } catch (err) {
           logger.warn({ err: err.message }, 'Error cleanup job');

@@ -7,6 +7,7 @@ import { pool } from '../db/pool.js';
 import { sendText } from '../bot/sender.js';
 import { logger } from '../utils/logger.js';
 import { nowWib, formatWib } from '../utils/time.js';
+import { getUpcomingBills } from '../services/bills.js';
 
 /**
  * Ambil target JID dari settings.
@@ -94,6 +95,38 @@ export async function runDailyBriefing() {
     for (const p of pocketRes.rows) {
       const bal = Number(p.balance);
       lines.push(`• ${p.name}: Rp ${bal.toLocaleString('id-ID')}`);
+    }
+  }
+
+  // Hutang / Piutang jatuh tempo hari ini atau terlewat (Fase 6)
+  const debtRes = await pool.query(
+    `SELECT person, direction, (amount - paid_amount) AS remaining, due_date
+     FROM debts
+     WHERE status = 'open'
+       AND deleted_at IS NULL
+       AND due_date IS NOT NULL
+       AND due_date <= $1
+     ORDER BY due_date ASC`,
+    [todayStr]
+  );
+  if (debtRes.rowCount > 0) {
+    lines.push('\n*⚠️ Hutang / Piutang Jatuh Tempo:*');
+    for (const d of debtRes.rows) {
+      const rem = Number(d.remaining);
+      const dirText = d.direction === 'hutang' ? 'Hutang ke' : 'Piutang dari';
+      const dDate = d.due_date ? (typeof d.due_date === 'string' ? d.due_date.substring(0, 10) : d.due_date.toISOString().substring(0, 10)) : '-';
+      lines.push(`• ${dirText} ${d.person}: Rp ${rem.toLocaleString('id-ID')} (${dDate})`);
+    }
+  }
+
+  // Tagihan yang akan jatuh tempo dalam 3 hari ke depan (Fase 6C)
+  const upcomingBills = await getUpcomingBills(3, todayStr);
+  if (upcomingBills.length > 0) {
+    lines.push('\n*🔔 Tagihan Mendatang:*');
+    for (const b of upcomingBills) {
+      const bAmt = Number(b.amount);
+      const hText = b.daysUntilDue === 0 ? 'Hari ini' : `${b.daysUntilDue} hari lagi (tgl ${b.day_of_month})`;
+      lines.push(`• ${b.name}: Rp ${bAmt.toLocaleString('id-ID')} (${hText})`);
     }
   }
 

@@ -21,6 +21,7 @@ router.get('/', async (req, res) => {
       date: req.query.date,
       from: req.query.from,
       to: req.query.to,
+      q: req.query.q,
       includeDeleted: req.query.deleted === 'true',
     };
     const events = await listEvents(filter);

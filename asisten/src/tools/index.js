@@ -33,6 +33,11 @@ import { logger } from '../utils/logger.js';
 import { addEvent, completeTask, listEvents } from '../services/events.js';
 import { addNote, searchNotes } from '../services/notes.js';
 import { formatWib } from '../utils/time.js';
+// Fase 6: Hutang/Piutang & Tagihan
+import { addDebt, payDebt, getDebts } from '../services/debts.js';
+import { addBill, listBills } from '../services/bills.js';
+// Fase 6D: Target Tabungan
+import { addGoal, contributeGoal, listGoals, getGoalProgress, getGoalByName } from '../services/goals.js';
 
 /**
  * Memeriksa apakah sebuah aksi memerlukan konfirmasi pengguna via pending_actions.
@@ -236,6 +241,9 @@ export async function executeTool(action, context = {}) {
         txDate: date || undefined,
         waMessageId,
         botReplyId,
+        source: action.args.source || 'teks',
+        receiptId: action.args.receiptId || null,
+        goalId: action.args.goalId || null,
       });
 
       // Ambil saldo kantong setelah transaksi untuk balasan template
@@ -609,6 +617,207 @@ export async function executeTool(action, context = {}) {
         data: rows,
       });
       return { status: 'executed', reply, data: rows };
+    }
+
+    // ---- Fase 6: Hutang & Piutang ----
+
+    case 'add_debt': {
+      const { person, direction, amount, due_date, note, affect_balance, pocket } = action.args;
+      let pocketId = null;
+      if (pocket) {
+        const p = await getPocketByName(pocket);
+        pocketId = p?.id || null;
+      }
+      const debt = await addDebt({
+        person,
+        direction,
+        amount,
+        dueDate: due_date,
+        affectBalance: Boolean(affect_balance),
+        pocketId,
+        note,
+        botReplyId,
+      });
+      const dirLabel = direction === 'hutang' ? 'Hutang ke' : 'Piutang dari';
+      const amountStr = formatRupiah(debt.amount);
+      const dueStr = debt.due_date ? `\n📅 Jatuh Tempo: ${formatWib(debt.due_date, 'dd LLL yyyy')}` : '';
+      const balanceStr = affect_balance ? '\n💡 Saldo keuangan telah disesuaikan.' : '\n(Tidak mempengaruhi saldo kantong)';
+      return {
+        status: 'executed',
+        reply: `📌 *Catatan ${direction === 'hutang' ? 'Hutang' : 'Piutang'} Tersimpan*\n👤 ${dirLabel}: ${person}\n💵 Nominal: ${amountStr}${dueStr}${balanceStr}`,
+        data: debt,
+      };
+    }
+
+    case 'pay_debt': {
+      const { id, person, amount, affect_balance, pocket } = action.args;
+      let pocketId = null;
+      if (pocket) {
+        const p = await getPocketByName(pocket);
+        pocketId = p?.id || null;
+      }
+      const result = await payDebt({
+        id,
+        person,
+        amount,
+        affectBalance: Boolean(affect_balance),
+        pocketId,
+        botReplyId,
+      });
+      const paidStr = formatRupiah(result.paymentAmount);
+      const statusStr = result.isPaidOff ? '✅ *LUNAS*' : `Sisa: ${formatRupiah(result.remaining)}`;
+      const balanceStr = affect_balance ? '\n💡 Saldo keuangan telah disesuaikan.' : '';
+      return {
+        status: 'executed',
+        reply: `💵 *Pembayaran ${result.direction === 'hutang' ? 'Hutang' : 'Piutang'} Dicatat*\n👤 Pihak: ${result.person}\n💰 Dibayar: ${paidStr}\n📊 Status: ${statusStr}${balanceStr}`,
+        data: result,
+      };
+    }
+
+    case 'get_debts': {
+      const { direction, status, person } = action.args || {};
+      const res = await getDebts({ direction, status: status || 'open', person });
+      const reply = await respondToDataQuery({
+        question: messageText || 'Daftar hutang piutang saya',
+        data: res,
+      });
+      return { status: 'executed', reply, data: res };
+    }
+
+    // ---- Fase 6C: Tagihan Berulang ----
+
+    case 'add_recurring_bill': {
+      const { name, amount, day_of_month, category, pocket, remind_days_before, auto_post } = action.args;
+      let categoryId = null;
+      if (category) {
+        const c = await getCategoryByName(category);
+        categoryId = c?.id || null;
+      }
+      let pocketId = null;
+      if (pocket) {
+        const p = await getPocketByName(pocket);
+        pocketId = p?.id || null;
+      }
+      const bill = await addBill({
+        name,
+        amount,
+        dayOfMonth: day_of_month,
+        categoryId,
+        pocketId,
+        remindDaysBefore: remind_days_before || 3,
+        autoPost: Boolean(auto_post),
+      });
+      const amountStr = formatRupiah(bill.amount);
+      const autoStr = bill.auto_post ? ' (Auto-Post Aktif)' : '';
+      return {
+        status: 'executed',
+        reply: `🔔 *Tagihan Berulang Disimpan*\n📌 ${bill.name}\n💰 Nominal: ${amountStr}\n📅 Jatuh tempo: Setiap tanggal ${bill.day_of_month}${autoStr}`,
+        data: bill,
+      };
+    }
+
+    case 'list_bills': {
+      const { is_active } = action.args || {};
+      const res = await listBills({ isActive: is_active });
+      const reply = await respondToDataQuery({
+        question: messageText || 'Daftar tagihan berulang saya',
+        data: res,
+      });
+      return { status: 'executed', reply, data: res };
+    }
+
+    // ---- Fase 6D: Target Tabungan ----
+
+    case 'add_goal': {
+      const { name, target_amount, deadline } = action.args;
+      const goal = await addGoal({ name, targetAmount: target_amount, deadline });
+      return {
+        status: 'executed',
+        reply:
+          `🎯 *Target Tabungan Dibuat*\n` +
+          `📌 ${goal.name}\n` +
+          `💰 Target: ${formatRupiah(goal.target_amount)}` +
+          (goal.deadline ? `\n📅 Deadline: ${formatWib(goal.deadline, 'dd LLL yyyy')}` : ''),
+        data: goal,
+      };
+    }
+
+    case 'contribute_goal': {
+      const { goal_name, goal_id, amount, pocket, note } = action.args;
+
+      // Cari goal berdasarkan nama atau ID
+      let resolvedGoalId = goal_id;
+      if (!resolvedGoalId && goal_name) {
+        const foundGoal = await getGoalByName(goal_name);
+        if (!foundGoal) throw new Error(`Target tabungan "${goal_name}" tidak ditemukan.`);
+        resolvedGoalId = foundGoal.id;
+      }
+      if (!resolvedGoalId) throw new Error('Nama atau ID target tabungan wajib diisi.');
+
+      let pocketId = null;
+      if (pocket) {
+        const p = await getPocketByName(pocket);
+        pocketId = p?.id || null;
+      }
+
+      const result = await contributeGoal({
+        goalId: resolvedGoalId,
+        amount,
+        pocketId,
+        note,
+      });
+
+      const percentStr = `${result.progress.progressPercent}%`;
+      const statusStr = result.progress.progressPercent >= 100 ? ' 🎉 *TARGET TERCAPAI!*' : '';
+      return {
+        status: 'executed',
+        reply:
+          `✅ *Kontribusi Dicatat*\n` +
+          `🎯 Target: ${result.goal.name}\n` +
+          `💵 Disetor: ${formatRupiah(amount)}\n` +
+          `📊 Progress: ${formatRupiah(result.progress.progressAmount)} / ${formatRupiah(result.goal.target_amount)} (${percentStr})${statusStr}`,
+        data: result,
+      };
+    }
+
+    case 'get_goal_progress': {
+      const { name, goal_id, status } = action.args || {};
+      let replyData;
+      if (goal_id || name) {
+        // Satu goal spesifik
+        const goal = goal_id
+          ? await (async () => {
+              const { getGoalById } = await import('../services/goals.js');
+              return getGoalById(goal_id);
+            })()
+          : await getGoalByName(name);
+        if (!goal) throw new Error(`Target tabungan "${name || goal_id}" tidak ditemukan.`);
+        const progress = await getGoalProgress(goal.id);
+        replyData = {
+          name: goal.name,
+          target_amount: Number(goal.target_amount),
+          progress_amount: Number(progress.progressAmount),
+          progress_percent: progress.progressPercent,
+          status: goal.status,
+          deadline: goal.deadline,
+        };
+      } else {
+        // Semua goals
+        const goals = await listGoals({ status: status || 'active' });
+        replyData = goals.map((g) => ({
+          name: g.name,
+          target_amount: Number(g.target_amount),
+          progress_amount: Number(g.progress_amount),
+          progress_percent: g.progress_percent,
+          status: g.status,
+          deadline: g.deadline,
+        }));
+      }
+      const reply = await respondToDataQuery({
+        question: messageText || 'Progress target tabungan saya',
+        data: replyData,
+      });
+      return { status: 'executed', reply, data: replyData };
     }
 
     default:

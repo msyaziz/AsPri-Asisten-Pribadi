@@ -1,22 +1,64 @@
 import { Router } from 'express';
 import { pool } from '../../db/pool.js';
 import { getSpendingReport, getMonthlyFinancialReport } from '../../services/reports.js';
+import { ensureCurrentPeriod } from '../../services/periods.js';
+import { getPocketBalances } from '../../services/pockets.js';
+import { listGoals } from '../../services/goals.js';
 import { formatWibDate } from '../../utils/time.js';
 
 export const reportsRouter = Router();
 export const exportRouter = Router();
 
-// GET /api/reports/by-category?from=&to=
+// GET /api/reports/by-category?from=&to=&range=
 reportsRouter.get('/by-category', async (req, res) => {
   try {
     const from = req.query.from;
     const to = req.query.to;
-    const report = await getSpendingReport({ dateFrom: from, dateTo: to });
+    const range = req.query.range;
+    const report = await getSpendingReport({ dateFrom: from, dateTo: to, range });
     res.json({ ok: true, data: report });
   } catch (err) {
     res.status(500).json({
       ok: false,
       error: { code: 'REPORT_BY_CATEGORY_FAILED', message: err.message },
+    });
+  }
+});
+
+// GET /api/reports/progress
+reportsRouter.get('/progress', async (req, res) => {
+  try {
+    const period = await ensureCurrentPeriod();
+    const [pockets, goals] = await Promise.all([
+      getPocketBalances(period.id),
+      listGoals({ status: req.query.goal_status || 'active' }),
+    ]);
+    res.json({
+      ok: true,
+      data: {
+        pockets: pockets.map((p) => ({
+          id: p.pocket_id,
+          name: p.pocket_name,
+          allocAmount: Number(p.alloc_amount),
+          spent: Number(p.expense_direct),
+          balance: Number(p.current_balance),
+          rolloverMode: p.rollover_mode,
+        })),
+        goals: goals.map((g) => ({
+          id: g.id,
+          name: g.name,
+          targetAmount: Number(g.target_amount),
+          progressAmount: Number(g.progress_amount),
+          progressPercent: g.progress_percent,
+          deadline: g.deadline,
+          status: g.status,
+        })),
+      },
+    });
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      error: { code: 'REPORT_PROGRESS_FAILED', message: err.message },
     });
   }
 });

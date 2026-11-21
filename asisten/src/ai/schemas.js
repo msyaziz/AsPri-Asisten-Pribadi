@@ -206,6 +206,103 @@ export const SearchNotesActionSchema = z.object({
   }),
 });
 
+// ---- Fase 6: Hutang & Piutang Schemas ----
+
+export const AddDebtActionSchema = z.object({
+  tool: z.literal('add_debt'),
+  args: z.object({
+    person: z.string().min(1).max(100),
+    direction: z.enum(['hutang', 'piutang']),
+    amount: z.number().int().positive().max(1_000_000_000),
+    due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    note: z.string().max(200).nullable().optional(),
+    affect_balance: z.boolean().optional().default(false),
+    pocket: z.string().nullable().optional(),
+  }),
+});
+
+export const PayDebtActionSchema = z.object({
+  tool: z.literal('pay_debt'),
+  args: z.object({
+    id: z.number().int().positive().optional(),
+    person: z.string().optional(),
+    amount: z.number().int().positive().max(1_000_000_000),
+    affect_balance: z.boolean().optional().default(false),
+    pocket: z.string().nullable().optional(),
+  }),
+});
+
+export const GetDebtsActionSchema = z.object({
+  tool: z.literal('get_debts'),
+  args: z
+    .object({
+      direction: z.enum(['hutang', 'piutang']).optional(),
+      status: z.enum(['open', 'paid', 'all']).optional(),
+      person: z.string().optional(),
+    })
+    .optional()
+    .default({}),
+});
+
+// ---- Fase 6D: Target Tabungan (Savings Goals) Schemas ----
+
+export const AddGoalActionSchema = z.object({
+  tool: z.literal('add_goal'),
+  args: z.object({
+    name: z.string().min(1).max(100),
+    target_amount: z.number().int().positive().max(1_000_000_000),
+    deadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  }),
+});
+
+export const ContributeGoalActionSchema = z.object({
+  tool: z.literal('contribute_goal'),
+  args: z.object({
+    goal_name: z.string().optional(),
+    goal_id: z.number().int().positive().optional(),
+    amount: z.number().int().positive().max(1_000_000_000),
+    pocket: z.string().nullable().optional(),
+    note: z.string().max(200).nullable().optional(),
+  }),
+});
+
+export const GetGoalProgressActionSchema = z.object({
+  tool: z.literal('get_goal_progress'),
+  args: z
+    .object({
+      name: z.string().optional(),
+      goal_id: z.number().int().positive().optional(),
+      status: z.enum(['active', 'done', 'cancelled', 'all']).optional(),
+    })
+    .optional()
+    .default({}),
+});
+
+// ---- Fase 6C: Tagihan Berulang (Recurring Bills) Schemas ----
+
+export const AddRecurringBillActionSchema = z.object({
+  tool: z.literal('add_recurring_bill'),
+  args: z.object({
+    name: z.string().min(1).max(100),
+    amount: z.number().int().positive().max(1_000_000_000),
+    day_of_month: z.number().int().min(1).max(31),
+    category: z.string().nullable().optional(),
+    pocket: z.string().nullable().optional(),
+    remind_days_before: z.number().int().min(0).max(30).optional().default(3),
+    auto_post: z.boolean().optional().default(false),
+  }),
+});
+
+export const ListBillsActionSchema = z.object({
+  tool: z.literal('list_bills'),
+  args: z
+    .object({
+      is_active: z.boolean().optional(),
+    })
+    .optional()
+    .default({}),
+});
+
 export const ActionSchema = z.discriminatedUnion('tool', [
   AddTransactionActionSchema,
   SetMonthlyIncomeActionSchema,
@@ -228,6 +325,16 @@ export const ActionSchema = z.discriminatedUnion('tool', [
   AddNoteActionSchema,
   ListEventsActionSchema,
   SearchNotesActionSchema,
+  // Fase 6
+  AddDebtActionSchema,
+  PayDebtActionSchema,
+  GetDebtsActionSchema,
+  AddRecurringBillActionSchema,
+  ListBillsActionSchema,
+  // Fase 6D
+  AddGoalActionSchema,
+  ContributeGoalActionSchema,
+  GetGoalProgressActionSchema,
 ]);
 
 export const INTENTS = [
@@ -242,6 +349,10 @@ export const INTENTS = [
   'tambah_jadwal',
   'selesai_tugas',
   'catat_note',
+  // Fase 6
+  'hutang_piutang',
+  'tagihan_berulang',
+  'target_tabungan',
 ];
 
 export const UnderstandSchema = z.object({

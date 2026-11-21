@@ -178,6 +178,11 @@ export async function listEvents(filter = {}) {
     conditions.push(`starts_at <= $${idx++}`);
     values.push(filter.to);
   }
+  if (filter.q) {
+    conditions.push(`(to_tsvector('simple', title) @@ plainto_tsquery('simple', $${idx}) OR title ILIKE '%' || $${idx} || '%')`);
+    values.push(filter.q);
+    idx++;
+  }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const res = await pool.query(
@@ -331,5 +336,22 @@ export async function expandRecurrences(horizonDays = 30) {
   }
 }
 
+/**
+ * Mencari agenda / tugas berdasarkan kata kunci (full-text search & ILIKE).
+ * @param {string} keyword
+ * @returns {Promise<object[]>}
+ */
+export async function searchEvents(keyword) {
+  if (!keyword || !keyword.trim()) return [];
+  const res = await pool.query(
+    `SELECT * FROM events
+     WHERE deleted_at IS NULL
+       AND (to_tsvector('simple', title) @@ plainto_tsquery('simple', $1) OR title ILIKE '%' || $1 || '%')
+     ORDER BY starts_at ASC`,
+    [keyword.trim()]
+  );
+  return res.rows;
+}
+
 export { createReminders };
-export default { addEvent, completeTask, listEvents, expandRecurrences };
+export default { addEvent, completeTask, listEvents, searchEvents, expandRecurrences };

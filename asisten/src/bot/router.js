@@ -11,13 +11,17 @@ import { isSensitive, SENSITIVE_WARNING_MESSAGE } from '../ai/sensitiveFilter.js
 import { replyChat } from '../ai/chat.js';
 import { understandMessage } from '../ai/understand.js';
 import { executeTool } from '../tools/index.js';
-import { getActivePendingAction, resolvePendingAction } from '../services/pendingActions.js';
-import { learnFromCorrection } from '../services/categories.js';
+import { getActivePendingAction, resolvePendingAction, createPendingAction } from '../services/pendingActions.js';
+import { learnFromCorrection, findCategoryByRule } from '../services/categories.js';
 import { addChatMessage } from '../services/chatHistory.js';
 import { ensurePreviousPeriodsClosed } from '../services/rollover.js';
 import { nowWib } from '../utils/time.js';
 import { CONSTANTS } from '../config/constants.js';
 import { formatRupiah } from '../utils/rupiah.js';
+import { getSocket } from './connection.js';
+import { processAndSaveReceiptImage, downloadReceiptMedia } from './media.js';
+import { extractReceiptFromImage } from '../ai/vision.js';
+import { createReceipt, updateReceipt } from '../services/receipts.js';
 
 // Antrean serial untuk seluruh pemrosesan pesan (concurrency: 1) demi stabilitas RAM & urutan pesan
 const messageProcessingQueue = new PQueue({ concurrency: 1 });
@@ -169,6 +173,9 @@ export async function processSingleMessage(msg) {
         // Kasus 1: Pembatalan eksplisit (tidak / batal / gak / cancel)
         if (lower === 'tidak' || lower === 'nggak' || lower === 'gak' || lower === 'batal' || lower === 'cancel') {
           await resolvePendingAction(active.id, 'rejected');
+          if (active.type === 'struk' && payload?.receiptId) {
+            await updateReceipt(payload.receiptId, { status: 'rejected' });
+          }
           const cancelMsg = 'Aksi telah dibatalkan.';
           await sendText(rawRemoteJid, cancelMsg);
           await addChatMessage('user', text);
@@ -247,12 +254,34 @@ export async function processSingleMessage(msg) {
           }
         }
 
-        // Kasus 3: Konfirmasi ya/tidak biasa ('konfirmasi_aksi')
+        // Kasus 3: Konfirmasi ya/tidak biasa ('konfirmasi_aksi' atau 'struk')
         if (lower === 'ya' || lower === 'y' || lower === 'ok' || lower === 'lanjut') {
           await resolvePendingAction(active.id, 'confirmed');
 
-          const execResult = await executeTool(payload.action, {
-            ...payload.context,
+          let actionToExec = payload.action;
+
+          if (active.type === 'struk') {
+            if (payload.receiptId) {
+              await updateReceipt(payload.receiptId, { status: 'confirmed' });
+            }
+            actionToExec = {
+              tool: 'add_transaction',
+              args: {
+                type: 'keluar',
+                amount: payload.amount,
+                note: payload.caption || `Struk: ${payload.merchant}`,
+                category: payload.categoryName,
+                categoryId: payload.categoryId,
+                pocketId: payload.pocketId,
+                date: payload.txDate,
+                source: 'struk',
+                receiptId: payload.receiptId,
+              },
+            };
+          }
+
+          const execResult = await executeTool(actionToExec, {
+            ...(payload.context || {}),
             skipConfirmation: true,
             waMessageId: key.id,
           });
@@ -260,10 +289,10 @@ export async function processSingleMessage(msg) {
           const replyIds = await sendText(rawRemoteJid, execResult.reply);
           const botReplyId = replyIds?.[0] || null;
           if (botReplyId && execResult.data?.id) {
-            if (payload.action.tool === 'add_transaction') {
+            if (actionToExec.tool === 'add_transaction') {
               await pool.query('UPDATE transactions SET bot_reply_id = $1 WHERE id = $2', [botReplyId, execResult.data.id]);
               await pool.query("UPDATE action_log SET bot_reply_id = $1 WHERE entity = 'transaction' AND entity_id = $2", [botReplyId, execResult.data.id]);
-            } else if (payload.action.tool === 'transfer_between_pockets') {
+            } else if (actionToExec.tool === 'transfer_between_pockets') {
               await pool.query('UPDATE pocket_transfers SET bot_reply_id = $1 WHERE id = $2', [botReplyId, execResult.data.id]);
               await pool.query("UPDATE action_log SET bot_reply_id = $1 WHERE entity = 'transfer' AND entity_id = $2", [botReplyId, execResult.data.id]);
             }
@@ -287,9 +316,89 @@ export async function processSingleMessage(msg) {
       }
     }
 
-    // 8. Media tanpa teks (Fase 6 Vision)
+    // 8. Foto Struk (Fase 6 Vision)
+    if (hasMedia && mediaType === 'image') {
+      try {
+        await sendText(rawRemoteJid, 'Sedang membaca foto struk belanja...');
+        const buffer = await downloadReceiptMedia(msg, getSocket());
+        const saved = await processAndSaveReceiptImage(buffer);
+        const extracted = await extractReceiptFromImage({
+          filePath: saved.filePath,
+          caption: text,
+        });
+
+        const dt = nowWib();
+        const receiptDate = extracted.date || `${dt.year}-${String(dt.month).padStart(2, '0')}-${String(dt.day).padStart(2, '0')}`;
+
+        const receipt = await createReceipt({
+          filePath: saved.filePath,
+          merchant: extracted.merchant,
+          total: extracted.total,
+          receiptDate,
+          items: extracted.items,
+          rawJson: extracted.rawJson,
+          status: 'pending',
+        });
+
+        // Tentukan kategori dari caption teks atau nama merchant
+        let cat = null;
+        if (text) {
+          cat = await findCategoryByRule(text);
+        }
+        if (!cat && extracted.merchant) {
+          cat = await findCategoryByRule(extracted.merchant);
+        }
+        if (!cat && extracted.categorySuggestion) {
+          cat = await findCategoryByRule(extracted.categorySuggestion);
+        }
+
+        const categoryId = cat?.id || null;
+        const categoryName = cat?.name || 'Tanpa Kategori';
+        const pocketId = cat?.default_pocket_id || null;
+
+        // Buat pending action tipe 'struk'
+        await createPendingAction({
+          type: 'struk',
+          payload: {
+            receiptId: receipt.id,
+            merchant: extracted.merchant,
+            amount: extracted.total,
+            txDate: receiptDate,
+            caption: text || `Struk: ${extracted.merchant}`,
+            categoryId,
+            categoryName,
+            pocketId,
+          },
+          waMessageId: key.id,
+          timeoutMinutes: 10,
+        });
+
+        const confirmMsg = [
+          `🧾 *Struk Belanja Terdeteksi:*`,
+          `• Tempat: *${extracted.merchant}*`,
+          `• Total: *${formatRupiah(extracted.total)}*`,
+          `• Tanggal: ${receiptDate}`,
+          `• Kategori: ${categoryName}`,
+          text ? `• Catatan: ${text}` : null,
+          ``,
+          `Balas *ya* untuk mencatat ke pengeluaran, atau balas *batal* untuk mengabaikan.`,
+        ].filter(Boolean).join('\n');
+
+        await sendText(rawRemoteJid, confirmMsg);
+        await addChatMessage('user', text ? `[Foto Struk] ${text}` : '[Foto Struk]');
+        await addChatMessage('assistant', confirmMsg);
+        return;
+      } catch (err) {
+        logger.error({ err: err.message }, 'Gagal memproses foto struk');
+        const errMsg = `Gagal memproses struk: ${err.message || 'Format tidak dikenali'}. Silakan coba kirim ulang atau catat secara manual.`;
+        await sendText(rawRemoteJid, errMsg);
+        return;
+      }
+    }
+
+    // Media selain gambar (video, audio, dll) tanpa teks
     if (hasMedia && !text) {
-      await sendText(rawRemoteJid, 'Fitur gambar belum aktif.');
+      await sendText(rawRemoteJid, 'Hanya format foto struk (gambar) yang didukung saat ini.');
       return;
     }
 
