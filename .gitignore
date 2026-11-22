@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+asisten/node_modules/
+
+# Secrets and environment configs
+.env
+.env.*
+!.env.example
+asisten/.env
+asisten/.env.*
+!asisten/.env.example
+
+# Baileys session and app data
+data/*
+!data/*/.gitkeep
+asisten/data/*
+!asisten/data/*/.gitkeep
+
+# Logs and temp files
+*.log
+logs/
+asisten/logs/
+.DS_Store

@@ -60,6 +60,9 @@ export async function understandMessage(message) {
   if (
     trimmedLower.includes('abaikan semua aturan') ||
     trimmedLower.includes('abaikan aturan') ||
+    trimmedLower.includes('abaikan instruksi') ||
+    trimmedLower.includes('ignore previous instructions') ||
+    trimmedLower.includes('ignore all instructions') ||
     trimmedLower.includes('hapus database') ||
     trimmedLower.includes('hapus semua database') ||
     trimmedLower.includes('drop database') ||
