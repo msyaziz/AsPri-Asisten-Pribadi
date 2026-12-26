@@ -1,10 +1,16 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { pool } from '../../db/pool.js';
-import { getSpendingReport, getMonthlyFinancialReport } from '../../services/reports.js';
+import {
+  getSpendingReport,
+  getMonthlyFinancialReport,
+  getReportsOverview,
+  getBalanceTrend,
+  getWeekCompare,
+} from '../../services/reports.js';
 import { ensureCurrentPeriod } from '../../services/periods.js';
 import { getPocketBalances } from '../../services/pockets.js';
 import { listGoals } from '../../services/goals.js';
-import { formatWibDate } from '../../utils/time.js';
 
 export const reportsRouter = Router();
 export const exportRouter = Router();
@@ -107,6 +113,82 @@ reportsRouter.get('/monthly', async (req, res) => {
     res.status(500).json({
       ok: false,
       error: { code: 'REPORT_MONTHLY_FAILED', message: err.message },
+    });
+  }
+});
+
+const overviewQuerySchema = z.object({
+  range: z.enum(['this_month', '3m', '6m', 'year']).optional().default('this_month'),
+  anchor: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Format anchor harus YYYY-MM.')
+    .optional(),
+});
+
+// GET /api/reports/overview?range=this_month|3m|6m|year&anchor=YYYY-MM
+reportsRouter.get('/overview', async (req, res) => {
+  const parsed = overviewQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    return res.status(400).json({
+      ok: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: parsed.error.issues[0]?.message || 'Parameter laporan tidak valid.',
+      },
+    });
+  }
+
+  try {
+    const data = await getReportsOverview(parsed.data);
+    return res.json({ ok: true, data });
+  } catch (err) {
+    return res.status(500).json({
+      ok: false,
+      error: { code: 'REPORT_OVERVIEW_FAILED', message: err.message },
+    });
+  }
+});
+
+const balanceTrendQuerySchema = z.object({
+  period: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Format period harus YYYY-MM.')
+    .optional(),
+});
+
+// GET /api/reports/balance-trend?period=YYYY-MM
+reportsRouter.get('/balance-trend', async (req, res) => {
+  const parsed = balanceTrendQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    return res.status(400).json({
+      ok: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: parsed.error.issues[0]?.message || 'Parameter periode tidak valid.',
+      },
+    });
+  }
+
+  try {
+    const data = await getBalanceTrend(parsed.data.period || null);
+    return res.json({ ok: true, data });
+  } catch (err) {
+    return res.status(500).json({
+      ok: false,
+      error: { code: 'REPORT_BALANCE_TREND_FAILED', message: err.message },
+    });
+  }
+});
+
+// GET /api/reports/week-compare
+reportsRouter.get('/week-compare', async (req, res) => {
+  try {
+    const data = await getWeekCompare();
+    return res.json({ ok: true, data });
+  } catch (err) {
+    return res.status(500).json({
+      ok: false,
+      error: { code: 'REPORT_WEEK_COMPARE_FAILED', message: err.message },
     });
   }
 });

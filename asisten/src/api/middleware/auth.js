@@ -1,12 +1,14 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../../config/env.js';
+import { pool } from '../../db/pool.js';
 
 export const COOKIE_NAME = 'jwt';
 
 /**
  * Middleware untuk memverifikasi autentikasi JWT pengguna (via cookie atau Authorization header).
+ * Juga menolak token yang terbit sebelum `password_changed_at` (F5a).
  */
-export function requireAuth(req, res, next) {
+export async function requireAuth(req, res, next) {
   let token = null;
 
   // 1. Cek cookie httpOnly
@@ -30,6 +32,38 @@ export function requireAuth(req, res, next) {
 
   try {
     const decoded = jwt.verify(token, env.JWT_SECRET);
+
+    if (decoded?.id) {
+      const userRes = await pool.query(
+        'SELECT id, password_changed_at FROM admin_users WHERE id = $1',
+        [decoded.id]
+      );
+      if (userRes.rows.length === 0) {
+        return res.status(401).json({
+          ok: false,
+          error: {
+            code: 'UNAUTHORIZED',
+            message: 'Sesi tidak valid. Silakan login kembali.',
+          },
+        });
+      }
+
+      const changedAt = userRes.rows[0].password_changed_at;
+      if (changedAt) {
+        const changedMs = new Date(changedAt).getTime();
+        const issuedMs = Number(decoded.iat || 0) * 1000;
+        if (issuedMs < changedMs) {
+          return res.status(401).json({
+            ok: false,
+            error: {
+              code: 'UNAUTHORIZED',
+              message: 'Kata sandi telah diubah. Silakan login kembali.',
+            },
+          });
+        }
+      }
+    }
+
     req.user = decoded;
     next();
   } catch (err) {
@@ -55,7 +89,6 @@ export function verifyOrigin(req, res, next) {
 
   const origin = req.headers.origin;
   if (!origin) {
-    // Jika tidak ada header Origin (misal direct request tanpa origin header), izinkan lanjut
     return next();
   }
 
@@ -63,7 +96,6 @@ export function verifyOrigin(req, res, next) {
     const originUrl = new URL(origin);
     const hostHeader = req.headers.host;
 
-    // Bandingkan host origin dengan host request
     if (originUrl.host !== hostHeader) {
       return res.status(403).json({
         ok: false,
@@ -88,9 +120,14 @@ export function verifyOrigin(req, res, next) {
 
 /**
  * Helper untuk menandatangani JWT token sesi admin (12 jam).
+ * Mendukung `issuedAtSec` opsional untuk memastikan token baru pasca-ganti sandi > password_changed_at.
  */
-export function signAuthToken(payload) {
-  return jwt.sign(payload, env.JWT_SECRET, { expiresIn: '12h' });
+export function signAuthToken(payload, opts = {}) {
+  const body = { ...payload };
+  if (opts.issuedAtSec !== undefined) {
+    body.iat = opts.issuedAtSec;
+  }
+  return jwt.sign(body, env.JWT_SECRET, { expiresIn: '12h' });
 }
 
 /**

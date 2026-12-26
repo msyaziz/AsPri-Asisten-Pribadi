@@ -5,8 +5,9 @@
 
 import { pool } from '../db/pool.js';
 import { addTransaction } from './transactions.js';
-import { ensureCurrentPeriod } from './periods.js';
-import { nowWib, formatWib } from '../utils/time.js';
+import { ensureCurrentPeriod, getPeriodByDate } from './periods.js';
+import { getPocketBalance } from './pockets.js';
+import { nowWib, formatWib, getWibDateString } from '../utils/time.js';
 import { formatRupiah } from '../utils/rupiah.js';
 import { sendText } from '../bot/sender.js';
 import { logger } from '../utils/logger.js';
@@ -114,7 +115,9 @@ export async function listBills(filter = {}, client = pool) {
   const numPage = Math.max(1, Number(page) || 1);
   const offset = (numPage - 1) * numLimit;
 
-  const queryValues = [...values, numLimit, offset];
+  const curPeriod = await ensureCurrentPeriod(client);
+  const queryValues = [...values, curPeriod.id, numLimit, offset];
+  const periodIdx = queryValues.length - 2;
   const limitIdx = queryValues.length - 1;
   const offsetIdx = queryValues.length;
 
@@ -122,10 +125,20 @@ export async function listBills(filter = {}, client = pool) {
     SELECT
       rb.*,
       c.name AS category_name,
-      p.name AS pocket_name
+      p.name AS pocket_name,
+      paid_tx.id AS paid_transaction_id,
+      (paid_tx.id IS NOT NULL) AS paid_this_period
     FROM recurring_bills rb
     LEFT JOIN categories c ON c.id = rb.category_id
     LEFT JOIN pockets p ON p.id = rb.pocket_id
+    LEFT JOIN LATERAL (
+      SELECT t.id
+      FROM transactions t
+      WHERE t.bill_id = rb.id
+        AND t.period_id = $${periodIdx}
+        AND t.deleted_at IS NULL
+      LIMIT 1
+    ) paid_tx ON TRUE
     ${whereClause}
     ORDER BY rb.day_of_month ASC, rb.id ASC
     LIMIT $${limitIdx} OFFSET $${offsetIdx}
@@ -135,6 +148,8 @@ export async function listBills(filter = {}, client = pool) {
   const items = res.rows.map((r) => ({
     ...r,
     amount: BigInt(r.amount),
+    paid_this_period: Boolean(r.paid_this_period),
+    paid_transaction_id: r.paid_transaction_id ? Number(r.paid_transaction_id) : null,
   }));
 
   return {
@@ -153,24 +168,40 @@ export async function listBills(filter = {}, client = pool) {
  * @returns {Promise<object>}
  */
 export async function getBillById(id, client = pool) {
+  const curPeriod = await ensureCurrentPeriod(client);
   const res = await client.query(
     `SELECT
        rb.*,
        c.name AS category_name,
-       p.name AS pocket_name
+       p.name AS pocket_name,
+       paid_tx.id AS paid_transaction_id,
+       (paid_tx.id IS NOT NULL) AS paid_this_period
      FROM recurring_bills rb
      LEFT JOIN categories c ON c.id = rb.category_id
      LEFT JOIN pockets p ON p.id = rb.pocket_id
+     LEFT JOIN LATERAL (
+       SELECT t.id
+       FROM transactions t
+       WHERE t.bill_id = rb.id
+         AND t.period_id = $2
+         AND t.deleted_at IS NULL
+       LIMIT 1
+     ) paid_tx ON TRUE
      WHERE rb.id = $1 AND rb.deleted_at IS NULL`,
-    [id]
+    [id, curPeriod.id]
   );
   if (res.rows.length === 0) {
-    throw new Error(`Tagihan #${id} tidak ditemukan.`);
+    const err = new Error(`Tagihan #${id} tidak ditemukan.`);
+    err.code = 'NOT_FOUND';
+    err.statusCode = 404;
+    throw err;
   }
   const r = res.rows[0];
   return {
     ...r,
     amount: BigInt(r.amount),
+    paid_this_period: Boolean(r.paid_this_period),
+    paid_transaction_id: r.paid_transaction_id ? Number(r.paid_transaction_id) : null,
   };
 }
 
@@ -277,8 +308,123 @@ export async function getUpcomingBills(daysAhead = 7, targetDate = null, client 
 }
 
 /**
+ * Mencatat pembayaran tagihan berulang (F4) dalam satu transaksi database atomik.
+ * Mencegah pembayaran ganda pada periode yang sama via indeks unik uq_bill_period.
+ *
+ * @param {number} billId
+ * @param {object} [input={}]
+ * @param {number|bigint} [input.amount]
+ * @param {string} [input.date] Format YYYY-MM-DD
+ * @param {number} [input.pocket_id]
+ * @param {object} [opts={}]
+ * @param {'dashboard'|'recurring'|'teks'} [opts.source='dashboard']
+ * @param {string} [opts.note]
+ * @param {import('pg').PoolClient} [externalClient]
+ */
+export async function payBill(billId, input = {}, opts = {}, externalClient = null) {
+  const manageTx = !externalClient || externalClient === pool;
+  const client = manageTx ? await pool.connect() : externalClient;
+
+  try {
+    if (manageTx) {
+      await client.query('BEGIN');
+    }
+
+    const billRes = await client.query(
+      `SELECT * FROM recurring_bills WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
+      [billId]
+    );
+    const bill = billRes.rows[0];
+    if (!bill) {
+      const err = new Error(`Tagihan #${billId} tidak ditemukan.`);
+      err.code = 'NOT_FOUND';
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const txDate = input.date || getWibDateString();
+    const period = await getPeriodByDate(txDate, client);
+    const payAmount =
+      input.amount !== undefined ? BigInt(Math.round(Number(input.amount))) : BigInt(bill.amount);
+    if (payAmount <= 0n) {
+      const err = new Error('Nominal pembayaran harus lebih besar dari 0.');
+      err.code = 'VALIDATION_ERROR';
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const pocketId = input.pocket_id !== undefined ? input.pocket_id : bill.pocket_id;
+    const categoryId = bill.category_id;
+
+    let tx;
+    try {
+      tx = await addTransaction(
+        {
+          periodId: period.id,
+          type: 'keluar',
+          amount: payAmount,
+          categoryId,
+          pocketId,
+          note: opts.note || `Tagihan: ${bill.name}`,
+          txDate,
+          source: opts.source || 'dashboard',
+          billId: bill.id,
+        },
+        client
+      );
+    } catch (err) {
+      if (err.code === '23505') {
+        const dupErr = new Error('Tagihan periode ini sudah dibayar.');
+        dupErr.code = 'ALREADY_PAID';
+        dupErr.statusCode = 409;
+        throw dupErr;
+      }
+      throw err;
+    }
+
+    await client.query(`UPDATE recurring_bills SET last_posted_period = $1 WHERE id = $2`, [
+      period.id,
+      bill.id,
+    ]);
+
+    let pocketBalanceAfter = null;
+    let warning = null;
+    if (tx.pocket_id) {
+      const pb = await getPocketBalance(period.id, tx.pocket_id, client);
+      if (pb) {
+        pocketBalanceAfter = Number(pb.balance);
+        if (pb.balance < 0n) {
+          warning = 'POCKET_NEGATIVE';
+        }
+      }
+    }
+
+    if (manageTx) {
+      await client.query('COMMIT');
+    }
+
+    return {
+      transaction_id: Number(tx.id),
+      period_id: Number(period.id),
+      pocket_balance_after: pocketBalanceAfter,
+      warning,
+      transaction: tx,
+    };
+  } catch (err) {
+    if (manageTx) {
+      await client.query('ROLLBACK').catch(() => {});
+    }
+    throw err;
+  } finally {
+    if (manageTx) {
+      client.release();
+    }
+  }
+}
+
+/**
  * Memproses tagihan berulang:
- * 1. Auto-post transaksi jika auto_post = true dan hari ini adalah day_of_month.
+ * 1. Auto-post transaksi jika auto_post = true dan hari ini adalah day_of_month (memanggil payBill).
  * 2. Mengirim pengingat H-N untuk tagihan yang mendekati jatuh tempo.
  * @param {object} [opts]
  * @param {string} [opts.targetDate] Format YYYY-MM-DD
@@ -298,7 +444,6 @@ export async function processRecurringBills(opts = {}, client = pool) {
 
   const todayStr = dt.toFormat('yyyy-MM-dd');
   const currentDay = dt.day;
-  const period = await ensureCurrentPeriod(client);
 
   const res = await client.query(
     `SELECT
@@ -322,41 +467,30 @@ export async function processRecurringBills(opts = {}, client = pool) {
 
     // 1. Cek Auto-Post: hari ini adalah tanggal tagih dan auto_post aktif
     if (bill.day_of_month === currentDay && bill.auto_post) {
-      // Pastikan belum pernah di-post pada periode ini
-      if (bill.last_posted_period !== period.id) {
-        try {
-          const tx = await addTransaction(
-            {
-              periodId: period.id,
-              type: 'keluar',
-              amount: billAmount,
-              categoryId: bill.category_id,
-              pocketId: bill.pocket_id,
-              note: `Tagihan otomatis: ${bill.name}`,
-              txDate: todayStr,
-              source: 'recurring',
-            },
-            client
-          );
+      try {
+        const payRes = await payBill(
+          bill.id,
+          { date: todayStr },
+          { source: 'recurring', note: `Tagihan otomatis: ${bill.name}` },
+          client === pool ? null : client
+        );
 
-          await client.query(
-            `UPDATE recurring_bills SET last_posted_period = $1 WHERE id = $2`,
-            [period.id, bill.id]
-          );
+        posted.push({ bill, transaction: payRes.transaction });
 
-          posted.push({ bill, transaction: tx });
-
-          if (targetJid) {
-            try {
-              await sendText(
-                targetJid,
-                `🔔 *Tagihan Otomatis Diproses*\n📌 ${bill.name}\n💰 Nominal: ${amountStr}\n💡 Transaksi telah dicatat ke pengeluaran.`
-              );
-            } catch (err) {
-              logger.warn({ err: err.message }, 'Gagal kirim notifikasi auto-post tagihan');
-            }
+        if (targetJid) {
+          try {
+            await sendText(
+              targetJid,
+              `🔔 *Tagihan Otomatis Diproses*\n📌 ${bill.name}\n💰 Nominal: ${amountStr}\n💡 Transaksi telah dicatat ke pengeluaran.`
+            );
+          } catch (err) {
+            logger.warn({ err: err.message }, 'Gagal kirim notifikasi auto-post tagihan');
           }
-        } catch (err) {
+        }
+      } catch (err) {
+        if (err.code === 'ALREADY_PAID') {
+          // Idempoten: sudah dibayar pada periode ini
+        } else {
           logger.error({ err: err.message, billId: bill.id }, 'Gagal auto-post tagihan');
         }
       }

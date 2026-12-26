@@ -50,8 +50,8 @@ describe('Checkpoint 6C — Tagihan Berulang (Recurring Bills)', () => {
       await new Promise((resolve) => server.close(resolve));
     }
     await pool.query('DELETE FROM admin_users WHERE email = $1', [testEmail]);
-    await pool.query("DELETE FROM recurring_bills WHERE name LIKE 'TEST_BILL_%'");
     await pool.query("DELETE FROM transactions WHERE note LIKE '%TEST_BILL_%'");
+    await pool.query("DELETE FROM recurring_bills WHERE name LIKE 'TEST_BILL_%'");
   });
 
   it('1. addBill: membuat tagihan berulang dan menyimpannya di recurring_bills', async () => {
@@ -128,8 +128,8 @@ describe('Checkpoint 6C — Tagihan Berulang (Recurring Bills)', () => {
     expect(txsAfter.transactions.length).toBe(1);
 
     // Bersihkan
-    await pool.query('DELETE FROM recurring_bills WHERE id = $1', [autoBill.id]);
     await pool.query('DELETE FROM transactions WHERE id = $1', [foundPosted.transaction.id]);
+    await pool.query('DELETE FROM recurring_bills WHERE id = $1', [autoBill.id]);
   });
 
   it('4. Pengingat H-N & getUpcomingBills', async () => {

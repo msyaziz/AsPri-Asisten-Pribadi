@@ -6,6 +6,7 @@ import {
   addBill,
   updateBill,
   deleteBill,
+  payBill,
 } from '../../services/bills.js';
 
 const router = Router();
@@ -145,6 +146,67 @@ router.delete('/:id', async (req, res) => {
     res.status(400).json({
       ok: false,
       error: { code: 'DELETE_BILL_FAILED', message: err.message },
+    });
+  }
+});
+
+const payBillSchema = z
+  .object({
+    amount: z.coerce.number().int().positive('Nominal pembayaran harus bilangan bulat positif.').optional(),
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal harus YYYY-MM-DD.')
+      .optional(),
+    pocket_id: z.coerce.number().int().positive('ID kantong tidak valid.').optional(),
+  })
+  .optional()
+  .default({});
+
+// POST /api/bills/:id/pay - Catat bayar tagihan (F4)
+router.post('/:id/pay', async (req, res) => {
+  const billId = Number(req.params.id);
+  if (!Number.isInteger(billId) || billId <= 0) {
+    return res.status(400).json({
+      ok: false,
+      error: { code: 'VALIDATION_ERROR', message: 'ID tagihan tidak valid.' },
+    });
+  }
+
+  const parsed = payBillSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({
+      ok: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: parsed.error.issues[0]?.message || 'Input pembayaran tidak valid.',
+      },
+    });
+  }
+
+  try {
+    const result = await payBill(billId, parsed.data, { source: 'dashboard' });
+    return res.status(201).json({
+      ok: true,
+      data: {
+        transaction_id: result.transaction_id,
+        period_id: result.period_id,
+        pocket_balance_after: result.pocket_balance_after,
+        warning: result.warning,
+      },
+    });
+  } catch (err) {
+    if (err.code === 'NOT_FOUND') {
+      return res.status(404).json({ ok: false, error: { code: 'NOT_FOUND', message: err.message } });
+    }
+    if (err.code === 'ALREADY_PAID') {
+      return res.status(409).json({ ok: false, error: { code: 'ALREADY_PAID', message: err.message } });
+    }
+    if (err.code === 'VALIDATION_ERROR') {
+      return res.status(400).json({ ok: false, error: { code: 'VALIDATION_ERROR', message: err.message } });
+    }
+    return res.status(500).json({
+      ok: false,
+      error: { code: 'PAY_BILL_FAILED', message: err.message },
     });
   }
 });

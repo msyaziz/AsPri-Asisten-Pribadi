@@ -4,13 +4,74 @@
  */
 
 import { pool } from '../db/pool.js';
-import { getPeriodByDate, getMainBalance, getTotalMoney } from './periods.js';
+import { getPeriodByDate, getPeriodById, getMainBalance, getTotalMoney } from './periods.js';
 import { getPocketBalances } from './pockets.js';
 import { getWibDateString } from '../utils/time.js';
 
 function safeJson(obj) {
   if (obj === null || obj === undefined) return null;
   return JSON.stringify(obj, (_k, v) => (typeof v === 'bigint' ? v.toString() : v));
+}
+
+function createServiceError(code, statusCode, message) {
+  const err = new Error(message);
+  err.code = code;
+  err.statusCode = statusCode;
+  return err;
+}
+
+/**
+ * Fungsi murni menghitung pembagian alokasi uang bulanan dan sisa saldo utama (F10).
+ * @param {{ totalMonthlyIncome: bigint, existingIncomeTotal: bigint, currentMainBalance: bigint, pocketRows: Array<{ pocket_id: number, pocket_name: string, alloc_percent: any, alloc_amount: any }> }} params
+ */
+export function calculateMonthlyAllocationPreview({
+  totalMonthlyIncome,
+  existingIncomeTotal,
+  currentMainBalance,
+  pocketRows,
+}) {
+  let totalPercent = 0;
+  let currentAllocTotal = 0n;
+  let newAllocTotal = 0n;
+
+  for (const r of pocketRows) {
+    totalPercent += parseFloat(r.alloc_percent) || 0;
+    currentAllocTotal += BigInt(r.alloc_amount || 0);
+  }
+
+  if (totalPercent > 100.001) {
+    throw createServiceError(
+      'VALIDATION_ERROR',
+      400,
+      `Total persentase alokasi kantong (${totalPercent}%) melebihi 100%.`
+    );
+  }
+
+  const allocations = pocketRows.map((row) => {
+    const percent = parseFloat(row.alloc_percent) || 0;
+    let allocAmount = 0n;
+    if (percent > 0 && totalMonthlyIncome > 0n) {
+      allocAmount = (BigInt(Math.floor(percent * 100)) * totalMonthlyIncome) / 10000n;
+    }
+    newAllocTotal += allocAmount;
+    return {
+      pocketId: Number(row.pocket_id),
+      pocketName: row.pocket_name,
+      pocket_id: Number(row.pocket_id),
+      name: row.pocket_name,
+      percent,
+      allocAmount,
+      alloc_amount: Number(allocAmount),
+    };
+  });
+
+  const mainBalanceAfter =
+    currentMainBalance + (totalMonthlyIncome - existingIncomeTotal) - (newAllocTotal - currentAllocTotal);
+
+  return {
+    allocations,
+    mainBalanceAfter,
+  };
 }
 
 /**
@@ -46,6 +107,7 @@ export async function addTransaction(params, client = pool) {
     botReplyId = null,
     receiptId = null,
     goalId = null,
+    billId = null,
   } = params;
 
   const numAmount = typeof amount === 'bigint' ? amount : BigInt(Math.round(Number(amount)));
@@ -81,8 +143,8 @@ export async function addTransaction(params, client = pool) {
     `INSERT INTO transactions (
        period_id, type, amount, category_id, pocket_id, note,
        tx_date, source, is_monthly_income, ai_confidence,
-       wa_message_id, bot_reply_id, receipt_id, goal_id
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       wa_message_id, bot_reply_id, receipt_id, goal_id, bill_id
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
      RETURNING *`,
     [
       periodId,
@@ -99,6 +161,7 @@ export async function addTransaction(params, client = pool) {
       botReplyId,
       receiptId,
       goalId,
+      billId,
     ]
   );
   const transaction = {
@@ -195,105 +258,181 @@ export async function checkLowBalanceAlert(periodId, pocketId, client = pool) {
  * @param {import('pg').PoolClient} [client]
  * @returns {Promise<object>}
  */
-export async function setMonthlyIncome(params, client = pool) {
+export async function setMonthlyIncome(params, externalClient = pool) {
   const {
     amount,
-    mode = 'tambah',
+    mode,
+    dryRun = false,
+    requireExplicitMode = false,
     txDate: initialTxDate,
+    source = 'teks',
     waMessageId = null,
     botReplyId = null,
   } = params;
 
   const numAmount = typeof amount === 'bigint' ? amount : BigInt(Math.round(Number(amount)));
   if (numAmount <= 0n) {
-    throw new Error('Nominal uang bulanan harus lebih besar dari 0.');
+    throw createServiceError('VALIDATION_ERROR', 400, 'Nominal uang bulanan harus lebih besar dari 0.');
   }
 
   const txDate = initialTxDate || getWibDateString();
-  let periodId = params.periodId;
-  if (!periodId) {
-    const period = await getPeriodByDate(txDate, client);
-    periodId = period.id;
-  }
+  const manageTx = !dryRun && (!externalClient || externalClient === pool);
+  const client = manageTx ? await pool.connect() : externalClient;
 
-  // Jika mode 'ganti', hapus (soft delete) transaksi uang bulanan yang lama di periode ini
-  if (mode === 'ganti') {
-    await client.query(
-      `UPDATE transactions
-       SET deleted_at = now()
-       WHERE period_id = $1 AND is_monthly_income = TRUE AND deleted_at IS NULL`,
-      [periodId]
-    );
-  }
-
-  // Catat transaksi uang bulanan (masuk ke saldo utama, pocket_id = NULL)
-  const transaction = await addTransaction(
-    {
-      periodId,
-      type: 'masuk',
-      amount: numAmount,
-      categoryId: null, // Gaji masuk ke pool utama
-      pocketId: null,
-      note: 'Uang bulanan',
-      txDate,
-      isMonthlyIncome: true,
-      waMessageId,
-      botReplyId,
-    },
-    client
-  );
-
-  // Hitung ulang total uang bulanan di periode ini
-  const incomeRes = await client.query(
-    `SELECT COALESCE(SUM(amount), 0) AS total
-     FROM transactions
-     WHERE period_id = $1 AND is_monthly_income = TRUE AND deleted_at IS NULL`,
-    [periodId]
-  );
-  const totalMonthlyIncome = BigInt(incomeRes.rows[0].total || 0);
-
-  // Perbarui alloc_amount untuk setiap kantong di period_pockets berdasarkan alloc_percent
-  const ppRes = await client.query(
-    `SELECT pp.pocket_id, p.name AS pocket_name, pp.alloc_percent
-     FROM period_pockets pp
-     JOIN pockets p ON p.id = pp.pocket_id
-     WHERE pp.period_id = $1`,
-    [periodId]
-  );
-
-  const allocations = [];
-  for (const row of ppRes.rows) {
-    const percent = parseFloat(row.alloc_percent) || 0;
-    let allocAmount = 0n;
-    if (percent > 0 && totalMonthlyIncome > 0n) {
-      // FLOOR(persen/100 * totalMonthlyIncome)
-      allocAmount = (BigInt(Math.floor(percent * 100)) * totalMonthlyIncome) / 10000n;
+  try {
+    if (manageTx) {
+      await client.query('BEGIN');
     }
 
-    await client.query(
-      'UPDATE period_pockets SET alloc_amount = $1 WHERE period_id = $2 AND pocket_id = $3',
-      [allocAmount.toString(), periodId, row.pocket_id]
+    let periodId = params.periodId;
+    if (!periodId) {
+      const period = await getPeriodByDate(txDate, client);
+      periodId = period.id;
+    } else {
+      const existingPeriod = await getPeriodById(periodId, client);
+      if (!existingPeriod) {
+        throw createServiceError('NOT_FOUND', 404, `Periode #${periodId} tidak ditemukan.`);
+      }
+    }
+
+    // Cek apakah periode sudah memiliki transaksi uang bulanan aktif
+    const existingRes = await client.query(
+      `SELECT id, amount
+       FROM transactions
+       WHERE period_id = $1 AND is_monthly_income = TRUE AND deleted_at IS NULL
+       ORDER BY id ASC`,
+      [periodId]
+    );
+    const existingRows = existingRes.rows;
+    const needsMode = existingRows.length > 0;
+    let existingTotal = 0n;
+    for (const r of existingRows) {
+      existingTotal += BigInt(r.amount || 0);
+    }
+
+    if (!dryRun && requireExplicitMode && needsMode && !mode) {
+      throw createServiceError(
+        'MODE_REQUIRED',
+        409,
+        'Periode ini sudah memiliki uang bulanan. Pilih mode "tambah" atau "ganti".'
+      );
+    }
+
+    const effectiveMode = needsMode ? mode || 'tambah' : 'tambah';
+    const monthlyIncomeAfter =
+      effectiveMode === 'ganti' ? numAmount : existingTotal + numAmount;
+
+    const ppRes = await client.query(
+      `SELECT pp.pocket_id, p.name AS pocket_name, pp.alloc_percent, pp.alloc_amount
+       FROM period_pockets pp
+       JOIN pockets p ON p.id = pp.pocket_id
+       WHERE pp.period_id = $1 AND p.is_active = TRUE
+       ORDER BY p.sort_order, p.id`,
+      [periodId]
     );
 
-    allocations.push({
-      pocketId: row.pocket_id,
-      pocketName: row.pocket_name,
-      percent,
-      allocAmount,
+    const currentMainBalance = await getMainBalance(periodId, client);
+    const preview = calculateMonthlyAllocationPreview({
+      totalMonthlyIncome: monthlyIncomeAfter,
+      existingIncomeTotal: existingTotal,
+      currentMainBalance,
+      pocketRows: ppRes.rows,
     });
+
+    if (dryRun) {
+      return {
+        dry_run: true,
+        monthly_income_after: Number(monthlyIncomeAfter),
+        allocations: preview.allocations.map((a) => ({
+          pocket_id: a.pocket_id,
+          name: a.name,
+          alloc_amount: a.alloc_amount,
+        })),
+        main_balance_after: Number(preview.mainBalanceAfter),
+        needs_mode: needsMode,
+      };
+    }
+
+    let replacedIncomeTxIds = [];
+    if (effectiveMode === 'ganti' && existingRows.length > 0) {
+      replacedIncomeTxIds = existingRows.map((r) => Number(r.id));
+      await client.query(
+        `UPDATE transactions
+         SET deleted_at = now()
+         WHERE id = ANY($1::bigint[])`,
+        [replacedIncomeTxIds]
+      );
+    }
+
+    const transaction = await addTransaction(
+      {
+        periodId,
+        type: 'masuk',
+        amount: numAmount,
+        categoryId: null,
+        pocketId: null,
+        note: 'Uang bulanan',
+        txDate,
+        source,
+        isMonthlyIncome: true,
+        waMessageId,
+        botReplyId,
+      },
+      client
+    );
+
+    if (effectiveMode === 'ganti' && replacedIncomeTxIds.length > 0) {
+      await client.query(
+        `UPDATE action_log
+         SET before_data = $1
+         WHERE entity = 'transaction' AND entity_id = $2 AND action = 'create'`,
+        [
+          JSON.stringify({
+            mode: 'ganti',
+            replaced_income_tx_ids: replacedIncomeTxIds,
+            previous_total_income: existingTotal.toString(),
+          }),
+          transaction.id,
+        ]
+      );
+    }
+
+    for (const a of preview.allocations) {
+      await client.query(
+        'UPDATE period_pockets SET alloc_amount = $1 WHERE period_id = $2 AND pocket_id = $3',
+        [a.allocAmount.toString(), periodId, a.pocketId]
+      );
+    }
+
+    const mainBalance = await getMainBalance(periodId, client);
+    const totalMoney = await getTotalMoney(periodId, client);
+    const pocketBalances = await getPocketBalances(periodId, client);
+
+    if (manageTx) {
+      await client.query('COMMIT');
+    }
+
+    return {
+      transaction,
+      allocations: preview.allocations,
+      mainBalance,
+      totalMoney,
+      pocketBalances,
+      dry_run: false,
+      monthly_income_after: Number(monthlyIncomeAfter),
+      main_balance_after: Number(mainBalance),
+      needs_mode: needsMode,
+    };
+  } catch (err) {
+    if (manageTx) {
+      await client.query('ROLLBACK').catch(() => {});
+    }
+    throw err;
+  } finally {
+    if (manageTx) {
+      client.release();
+    }
   }
-
-  const mainBalance = await getMainBalance(periodId, client);
-  const totalMoney = await getTotalMoney(periodId, client);
-  const pocketBalances = await getPocketBalances(periodId, client);
-
-  return {
-    transaction,
-    allocations,
-    mainBalance,
-    totalMoney,
-    pocketBalances,
-  };
 }
 
 /**

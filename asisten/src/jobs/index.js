@@ -193,6 +193,10 @@ export function initJobs() {
           await pool.query(
             `DELETE FROM notes WHERE deleted_at IS NOT NULL AND deleted_at < now() - interval '90 days'`
           );
+          // Hapus event pairing_jid lebih dari 1 hari (F5c)
+          await pool.query(
+            `DELETE FROM bot_events WHERE type = 'pairing_jid' AND created_at < now() - interval '1 day'`
+          );
           // Hapus berkas struk fisik lebih dari 12 bulan
           await cleanOldReceipts(12);
           logger.info('Cleanup job selesai.');

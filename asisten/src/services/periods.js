@@ -220,4 +220,83 @@ export async function getPeriodSummary(periodParam, client = pool) {
   };
 }
 
+/**
+ * Mengambil konfigurasi alokasi kantong aktif dari periode bulan sebelumnya (F6).
+ * Hanya membaca database (tidak menyimpan atau mengubah tabel period_pockets).
+ *
+ * @param {number} periodId
+ * @param {import('pg').PoolClient} [client]
+ * @returns {Promise<{ from_period: { id: number, year: number, month: number }, items: Array<{ pocket_id: number, name: string, alloc_percent: number|null, alloc_amount: number }> }>}
+ */
+export async function getPreviousAllocations(periodId, client = pool) {
+  const res = await client.query(
+    `WITH target AS (
+       SELECT id,
+              CASE WHEN month = 1 THEN year - 1 ELSE year END AS prev_year,
+              CASE WHEN month = 1 THEN 12 ELSE month - 1 END AS prev_month
+       FROM periods
+       WHERE id = $1
+     ),
+     prev AS (
+       SELECT p.id, p.year, p.month
+       FROM periods p
+       JOIN target t ON p.year = t.prev_year AND p.month = t.prev_month
+     ),
+     active_items AS (
+       SELECT pp.pocket_id, pk.name, pp.alloc_percent, pp.alloc_amount, pk.sort_order
+       FROM period_pockets pp
+       JOIN prev ON pp.period_id = prev.id
+       JOIN pockets pk ON pk.id = pp.pocket_id
+       WHERE pk.is_active = TRUE
+     )
+     SELECT
+       (SELECT id FROM target) AS target_id,
+       (SELECT id FROM prev) AS prev_id,
+       (SELECT year FROM prev) AS prev_year,
+       (SELECT month FROM prev) AS prev_month,
+       ai.pocket_id,
+       ai.name,
+       ai.alloc_percent,
+       ai.alloc_amount
+     FROM (SELECT 1) AS anchor
+     LEFT JOIN active_items ai ON TRUE
+     ORDER BY ai.sort_order ASC NULLS LAST, ai.pocket_id ASC NULLS LAST`,
+    [periodId]
+  );
+
+  const first = res.rows[0];
+  if (!first || first.target_id === null) {
+    const err = new Error(`Periode #${periodId} tidak ditemukan.`);
+    err.code = 'NOT_FOUND';
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (first.prev_id === null) {
+    const err = new Error('Tidak ada periode bulan sebelumnya untuk disalin.');
+    err.code = 'NO_PREVIOUS_PERIOD';
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const items = res.rows
+    .filter((r) => r.pocket_id !== null)
+    .map((r) => ({
+      pocket_id: Number(r.pocket_id),
+      name: r.name,
+      alloc_percent: r.alloc_percent !== null ? Number(r.alloc_percent) : 0,
+      alloc_amount: Number(r.alloc_amount || 0),
+    }));
+
+  return {
+    from_period: {
+      id: Number(first.prev_id),
+      year: Number(first.prev_year),
+      month: Number(first.prev_month),
+    },
+    items,
+  };
+}
+
+
 

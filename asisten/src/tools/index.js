@@ -108,9 +108,11 @@ export async function executeTool(action, context = {}) {
     botReplyId = null,
     skipConfirmation = false,
     periodId = null,
+    client = pool,
   } = context;
 
-  const currentPeriod = periodId ? { id: periodId } : await ensureCurrentPeriod();
+  const db = client || pool;
+  const currentPeriod = periodId ? { id: periodId } : await ensureCurrentPeriod(db);
 
   // 1. Cek apakah aksi memerlukan konfirmasi (jika belum dilewati lewat "ya")
   if (!skipConfirmation) {
@@ -227,29 +229,32 @@ export async function executeTool(action, context = {}) {
 
       // Jika ada nama kantong eksplisit di argumen, gunakan kantong itu
       if (pocketName) {
-        const p = await getPocketByName(pocketName);
+        const p = await getPocketByName(pocketName, db);
         if (p) pocketId = p.id;
       }
 
-      const tx = await addTransaction({
-        periodId: currentPeriod.id,
-        type,
-        amount,
-        categoryId,
-        pocketId,
-        note,
-        txDate: date || undefined,
-        waMessageId,
-        botReplyId,
-        source: action.args.source || 'teks',
-        receiptId: action.args.receiptId || null,
-        goalId: action.args.goalId || null,
-      });
+      const tx = await addTransaction(
+        {
+          periodId: currentPeriod.id,
+          type,
+          amount,
+          categoryId,
+          pocketId,
+          note,
+          txDate: date || undefined,
+          waMessageId,
+          botReplyId,
+          source: action.args.source || 'teks',
+          receiptId: action.args.receiptId || null,
+          goalId: action.args.goalId || null,
+        },
+        db
+      );
 
       // Ambil saldo kantong setelah transaksi untuk balasan template
       let pocketInfo = '';
       if (pocketId) {
-        const pBal = await getPocketBalance(currentPeriod.id, pocketId);
+        const pBal = await getPocketBalance(currentPeriod.id, pocketId, db);
         if (pBal) {
           pocketInfo = `\nSisa kantong *${pBal.pocketName}*: ${formatRupiah(pBal.balance)}`;
           if (pBal.balance < 0n) {
@@ -257,7 +262,7 @@ export async function executeTool(action, context = {}) {
           }
         }
       } else {
-        const mainBal = await getMainBalance(currentPeriod.id);
+        const mainBal = await getMainBalance(currentPeriod.id, db);
         pocketInfo = `\nSisa *Saldo Utama*: ${formatRupiah(mainBal)}`;
       }
 
@@ -272,13 +277,16 @@ export async function executeTool(action, context = {}) {
 
     case 'set_monthly_income': {
       const { amount, mode } = action.args;
-      const res = await setMonthlyIncome({
-        periodId: currentPeriod.id,
-        amount,
-        mode: mode || 'tambah',
-        waMessageId,
-        botReplyId,
-      });
+      const res = await setMonthlyIncome(
+        {
+          periodId: currentPeriod.id,
+          amount,
+          mode: mode || 'tambah',
+          waMessageId,
+          botReplyId,
+        },
+        db
+      );
 
       const allocLines = res.allocations
         .filter((a) => a.percent > 0)
@@ -301,7 +309,8 @@ export async function executeTool(action, context = {}) {
       const { items } = action.args;
       const res = await setAllocations(
         currentPeriod.id,
-        items.map((i) => ({ pocketName: i.pocket, percent: i.percent, amount: i.amount }))
+        items.map((i) => ({ pocketName: i.pocket, percent: i.percent, amount: i.amount })),
+        db
       );
 
       const lines = res.updatedPockets
@@ -324,26 +333,29 @@ export async function executeTool(action, context = {}) {
       let toPocketId = null;
 
       if (from && from.toLowerCase() !== 'utama') {
-        const p = await getPocketByName(from);
+        const p = await getPocketByName(from, db);
         if (!p) throw new Error(`Kantong asal '${from}' tidak ditemukan.`);
         fromPocketId = p.id;
       }
 
       if (to && to.toLowerCase() !== 'utama') {
-        const p = await getPocketByName(to);
+        const p = await getPocketByName(to, db);
         if (!p) throw new Error(`Kantong tujuan '${to}' tidak ditemukan.`);
         toPocketId = p.id;
       }
 
       try {
-        const res = await transferBetweenPockets({
-          periodId: currentPeriod.id,
-          fromPocketId,
-          toPocketId,
-          amount,
-          note,
-          botReplyId,
-        });
+        const res = await transferBetweenPockets(
+          {
+            periodId: currentPeriod.id,
+            fromPocketId,
+            toPocketId,
+            amount,
+            note,
+            botReplyId,
+          },
+          db
+        );
 
         return {
           status: 'executed',
@@ -386,9 +398,9 @@ export async function executeTool(action, context = {}) {
 
     case 'set_pocket_active': {
       const { name, is_active } = action.args;
-      const p = await getPocketByName(name);
+      const p = await getPocketByName(name, db);
       if (!p) throw new Error(`Kantong '${name}' tidak ditemukan.`);
-      const updated = await setPocketActive(p.id, is_active);
+      const updated = await setPocketActive(p.id, is_active, db);
       return {
         status: 'executed',
         reply: `✅ Kantong *${name}* sekarang ${updated.is_active ? 'aktif' : 'dinonaktifkan'}.`,

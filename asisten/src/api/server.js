@@ -27,6 +27,8 @@ import debtsRouter from './routes/debts.js';
 import billsRouter from './routes/bills.js';
 import goalsRouter from './routes/goals.js';
 import searchRouter from './routes/search.js';
+import notificationsRouter from './routes/notifications.js';
+import calendarRouter from './routes/calendar.js';
 
 if (!BigInt.prototype.toJSON) {
   BigInt.prototype.toJSON = function () {
@@ -126,6 +128,8 @@ export function createServer() {
   app.use('/api/bills', requireAuth, billsRouter);
   app.use('/api/goals', requireAuth, goalsRouter);
   app.use('/api/search', requireAuth, searchRouter);
+  app.use('/api/notifications', requireAuth, notificationsRouter);
+  app.use('/api/calendar', requireAuth, calendarRouter);
 
   // 404 handler API
   app.use('/api', (req, res) => {

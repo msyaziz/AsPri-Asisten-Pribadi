@@ -5,6 +5,23 @@ const logLevel = process.env.LOG_LEVEL || (isDev ? 'debug' : 'info');
 
 export const logger = pino({
   level: logLevel,
+  redact: {
+    paths: [
+      'password',
+      'current_password',
+      'new_password',
+      'token',
+      'apiKey',
+      '*.password',
+      '*.current_password',
+      '*.new_password',
+      '*.token',
+      '*.apiKey',
+      'req.headers.authorization',
+      'req.headers.cookie',
+    ],
+    censor: '[REDACTED]',
+  },
   transport: isDev
     ? {
         target: 'pino-pretty',

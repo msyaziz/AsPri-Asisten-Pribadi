@@ -11,8 +11,13 @@ import { isSensitive, SENSITIVE_WARNING_MESSAGE } from '../ai/sensitiveFilter.js
 import { replyChat } from '../ai/chat.js';
 import { understandMessage } from '../ai/understand.js';
 import { executeTool } from '../tools/index.js';
-import { getActivePendingAction, resolvePendingAction, createPendingAction } from '../services/pendingActions.js';
-import { learnFromCorrection, findCategoryByRule } from '../services/categories.js';
+import {
+  getActivePendingAction,
+  createPendingAction,
+  confirm as confirmPendingAction,
+  reject as rejectPendingAction,
+} from '../services/pendingActions.js';
+import { findCategoryByRule } from '../services/categories.js';
 import { addChatMessage } from '../services/chatHistory.js';
 import { ensurePreviousPeriodsClosed } from '../services/rollover.js';
 import { nowWib } from '../utils/time.js';
@@ -22,6 +27,7 @@ import { getSocket } from './connection.js';
 import { processAndSaveReceiptImage, downloadReceiptMedia } from './media.js';
 import { extractReceiptFromImage } from '../ai/vision.js';
 import { createReceipt, updateReceipt } from '../services/receipts.js';
+import { isPairingActive, recordPairingJid } from '../services/settings.js';
 
 // Antrean serial untuk seluruh pemrosesan pesan (concurrency: 1) demi stabilitas RAM & urutan pesan
 const messageProcessingQueue = new PQueue({ concurrency: 1 });
@@ -113,15 +119,18 @@ export async function processSingleMessage(msg) {
     const senderJid = normalizeJid(rawRemoteJid);
     const participantJid = key.participant ? normalizeJid(key.participant) : null;
 
-    // 2. Mode Pairing vs Whitelist Gate
-    if (env.PAIRING_MODE) {
+    // 2. Mode Pairing vs Whitelist Gate (via service settings: mendukung .env & dashboard F5c)
+    if (await isPairingActive()) {
+      await recordPairingJid(senderJid);
+      if (participantJid && participantJid !== senderJid) {
+        await recordPairingJid(participantJid);
+      }
       console.log('\n======================================================');
       console.log('🔔 [MODE PAIRING] Pesan masuk dari WhatsApp:');
       console.log(`   - remoteJid : "${rawRemoteJid}"`);
       console.log(`   - senderJid : "${senderJid}"`);
       if (participantJid) console.log(`   - participant : "${participantJid}"`);
-      console.log(`   - pushName  : "${msg.pushName || 'tidak ada'}"`);
-      console.log('💡 Salin JID ini ke WHITELIST_JID di file .env lalu ubah PAIRING_MODE=false.');
+      console.log('💡 Gunakan JID di atas untuk WHITELIST_JID.');
       console.log('======================================================\n');
       return; // Dalam mode pairing, bot tidak membalas apa pun
     }
@@ -163,7 +172,7 @@ export async function processSingleMessage(msg) {
       logger.warn({ err: err.message }, 'Gagal menjalankan lazy closure periode');
     }
 
-    // 6. Cek pending_actions (konfirmasi ya / tidak / pilihan angka kategori)
+    // 6. Cek pending_actions (konfirmasi ya / tidak / pilihan angka kategori -> via service tunggal F3)
     if (text) {
       const active = await getActivePendingAction();
       if (active) {
@@ -172,10 +181,7 @@ export async function processSingleMessage(msg) {
 
         // Kasus 1: Pembatalan eksplisit (tidak / batal / gak / cancel)
         if (lower === 'tidak' || lower === 'nggak' || lower === 'gak' || lower === 'batal' || lower === 'cancel') {
-          await resolvePendingAction(active.id, 'rejected');
-          if (active.type === 'struk' && payload?.receiptId) {
-            await updateReceipt(payload.receiptId, { status: 'rejected' });
-          }
+          await rejectPendingAction(active.id, { source: 'wa' });
           const cancelMsg = 'Aksi telah dibatalkan.';
           await sendText(rawRemoteJid, cancelMsg);
           await addChatMessage('user', text);
@@ -186,46 +192,13 @@ export async function processSingleMessage(msg) {
         // Kasus 2: Konfirmasi pemilihan kategori (Lapis 3: pilih_kategori)
         if (active.type === 'pilih_kategori') {
           const categories = payload.categories || [];
-          let chosenCat = null;
-
-          // Cek apakah input berupa nomor pilihan (misal: "1", "2", "#1")
-          const numMatch = text.trim().match(/^#?(\d+)$/);
-          if (numMatch) {
-            const idx = parseInt(numMatch[1], 10) - 1;
-            if (idx >= 0 && idx < categories.length) {
-              chosenCat = categories[idx];
-            }
-          }
-
-          // Cek apakah input berupa nama kategori langsung (misal: "makanan", "transport")
-          if (!chosenCat) {
-            chosenCat = categories.find((c) => c.name.toLowerCase() === lower);
-          }
-
-          if (chosenCat) {
-            await resolvePendingAction(active.id, 'confirmed');
-
-            const actionToExec = {
-              ...payload.action,
-              args: {
-                ...payload.action.args,
-                category: chosenCat.name,
-                categoryId: chosenCat.id,
-                pocketId: chosenCat.default_pocket_id,
-              },
-            };
-
-            const execResult = await executeTool(actionToExec, {
-              ...payload.context,
-              skipConfirmation: true,
-              waMessageId: key.id,
-            });
-
-            // Belajar dari pilihan kategori pengguna (Fase 3 Checkpoint B)
-            const textToLearn = payload.action.args.note || payload.context?.messageText;
-            if (textToLearn) {
-              await learnFromCorrection({ text: textToLearn, categoryId: chosenCat.id });
-            }
+          try {
+            const confirmed = await confirmPendingAction(
+              active.id,
+              { choice: text.trim() },
+              { source: 'wa', waMessageId: key.id }
+            );
+            const execResult = confirmed.execResult;
 
             const replyIds = await sendText(rawRemoteJid, execResult.reply);
             const botReplyId = replyIds?.[0] || null;
@@ -234,7 +207,6 @@ export async function processSingleMessage(msg) {
               await pool.query("UPDATE action_log SET bot_reply_id = $1 WHERE entity = 'transaction' AND entity_id = $2", [botReplyId, execResult.data.id]);
             }
 
-            // Kirim peringatan kantong menipis jika ada (Checkpoint E)
             if (execResult.data?.lowBalanceAlert) {
               const { pocketName, balance, allocAmount } = execResult.data.lowBalanceAlert;
               const pct = allocAmount > 0n ? Math.round(Number((balance * 100n) / allocAmount)) : 0;
@@ -245,46 +217,27 @@ export async function processSingleMessage(msg) {
             await addChatMessage('user', text);
             await addChatMessage('assistant', execResult.reply);
             return;
-          } else {
-            const invalidMsg = `Pilihan tidak valid. Silakan balas dengan nomor 1 - ${categories.length} atau ketik *batal*.`;
-            await sendText(rawRemoteJid, invalidMsg);
-            await addChatMessage('user', text);
-            await addChatMessage('assistant', invalidMsg);
-            return;
+          } catch (err) {
+            if (err.code === 'VALIDATION_ERROR') {
+              const invalidMsg = `Pilihan tidak valid. Silakan balas dengan nomor 1 - ${categories.length} atau ketik *batal*.`;
+              await sendText(rawRemoteJid, invalidMsg);
+              await addChatMessage('user', text);
+              await addChatMessage('assistant', invalidMsg);
+              return;
+            }
+            throw err;
           }
         }
 
-        // Kasus 3: Konfirmasi ya/tidak biasa ('konfirmasi_aksi' atau 'struk')
+        // Kasus 3: Konfirmasi ya/tidak biasa ('konfirmasi_aksi', 'struk', dll)
         if (lower === 'ya' || lower === 'y' || lower === 'ok' || lower === 'lanjut') {
-          await resolvePendingAction(active.id, 'confirmed');
-
-          let actionToExec = payload.action;
-
-          if (active.type === 'struk') {
-            if (payload.receiptId) {
-              await updateReceipt(payload.receiptId, { status: 'confirmed' });
-            }
-            actionToExec = {
-              tool: 'add_transaction',
-              args: {
-                type: 'keluar',
-                amount: payload.amount,
-                note: payload.caption || `Struk: ${payload.merchant}`,
-                category: payload.categoryName,
-                categoryId: payload.categoryId,
-                pocketId: payload.pocketId,
-                date: payload.txDate,
-                source: 'struk',
-                receiptId: payload.receiptId,
-              },
-            };
-          }
-
-          const execResult = await executeTool(actionToExec, {
-            ...(payload.context || {}),
-            skipConfirmation: true,
-            waMessageId: key.id,
-          });
+          const confirmed = await confirmPendingAction(
+            active.id,
+            {},
+            { source: 'wa', waMessageId: key.id }
+          );
+          const execResult = confirmed.execResult;
+          const actionToExec = confirmed.actionToExec;
 
           const replyIds = await sendText(rawRemoteJid, execResult.reply);
           const botReplyId = replyIds?.[0] || null;

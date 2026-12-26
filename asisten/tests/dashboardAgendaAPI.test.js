@@ -361,7 +361,9 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     const usageBody = await usageRes.json();
     expect(usageBody.ok).toBe(true);
     expect(usageBody.data).toHaveProperty('summary');
-    expect(usageBody.data).toHaveProperty('logs');
+    expect(usageBody.data).toHaveProperty('daily');
+    expect(usageBody.data).toHaveProperty('by_purpose');
+    expect(usageBody.data).toHaveProperty('recent_errors');
 
     // 6.3 Pending Actions
     const pendingRes = await fetch(`${baseUrl}/api/pending`, {

@@ -6,7 +6,7 @@
 import { pool } from '../db/pool.js';
 import { ensureCurrentPeriod, getMainBalance, getTotalMoney } from '../services/periods.js';
 import { getPocketBalances, setRolloverMode, getPocketByName } from '../services/pockets.js';
-import { getLastUndoableAction, undoAction, reviseLastTransaction } from '../services/undo.js';
+import { getLastUndoableAction, undoLogEntry, reviseLastTransaction } from '../services/undo.js';
 import { learnFromCorrection } from '../services/categories.js';
 import { formatRupiah, parseRupiah } from '../utils/rupiah.js';
 import { nowWib, formatWib } from '../utils/time.js';
@@ -205,7 +205,7 @@ export async function handleRegexCommand(text, context = {}) {
     }
 
     try {
-      const res = await undoAction(undoable.id);
+      const res = await undoLogEntry(undoable.id);
 
       let desc = 'Aksi terakhir';
       let extra = '';

@@ -2,15 +2,16 @@ import env from '../config/env.js';
 import { pool } from '../db/pool.js';
 import { logger } from '../utils/logger.js';
 import { CONSTANTS } from '../config/constants.js';
+import { getAiRpmLimit } from '../services/settings.js';
 
 // Sliding window rate limiter untuk Groq API
 const requestTimestamps = [];
 
 /**
- * Tunggu slot rate limit tersedia sesuai GROQ_RPM_LIMIT (Token bucket sliding-window).
+ * Tunggu slot rate limit tersedia sesuai `groq_rpm_limit` di settings / GROQ_RPM_LIMIT (F5b).
  */
 async function waitForRateLimitSlot() {
-  const limit = env.GROQ_RPM_LIMIT || CONSTANTS.GROQ_DEFAULT_RPM_LIMIT;
+  const limit = await getAiRpmLimit();
   const now = Date.now();
 
   // Bersihkan timestamp yang lebih dari 60 detik lalu
@@ -30,6 +31,10 @@ async function waitForRateLimitSlot() {
   }
 
   requestTimestamps.push(Date.now());
+}
+
+export function resetRateLimiterForTest() {
+  requestTimestamps.length = 0;
 }
 
 /**
