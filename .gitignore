@@ -21,3 +21,7 @@ asisten/data/*
 logs/
 asisten/logs/
 .DS_Store
+
+# UI/UX design references
+docs/ui-ux/
+asisten/docs/ui-ux/
