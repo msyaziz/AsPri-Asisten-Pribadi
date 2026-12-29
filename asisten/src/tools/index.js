@@ -1,8 +1,3 @@
-/**
- * Eksekutor Tool Keuangan (Fase 2) + Agenda (Fase 4).
- * Sesuai prd.md §12.1-12.4, §8.3-8.7, §8.11
- */
-
 import { pool } from '../db/pool.js';
 import { ensureCurrentPeriod, getMainBalance, getTotalMoney } from '../services/periods.js';
 import {
@@ -29,34 +24,24 @@ import {
 } from '../services/reports.js';
 import { respondToDataQuery } from '../ai/respond.js';
 import { logger } from '../utils/logger.js';
-// Fase 4: Agenda
+
 import { addEvent, completeTask, listEvents } from '../services/events.js';
 import { addNote, searchNotes } from '../services/notes.js';
 import { formatWib } from '../utils/time.js';
-// Fase 6: Hutang/Piutang & Tagihan
+
 import { addDebt, payDebt, getDebts } from '../services/debts.js';
 import { addBill, listBills } from '../services/bills.js';
-// Fase 6D: Target Tabungan
+
 import { addGoal, contributeGoal, listGoals, getGoalProgress, getGoalByName } from '../services/goals.js';
 
-/**
- * Memeriksa apakah sebuah aksi memerlukan konfirmasi pengguna via pending_actions.
- * Kriteria: nominal >= Rp 1.000.000, confidence < 0.7, nominal AI ≠ regex parser.
- * @param {object} action
- * @param {number} confidence
- * @param {string} originalText
- * @returns {{ needsConfirm: boolean, reason: string|null }}
- */
 function checkNeedsConfirmation(action, confidence, originalText) {
   const tool = action.tool;
   const args = action.args;
 
-  // Untuk add_transaction dengan confidence < 0.6, serahkan ke Lapis 3 (pilih_kategori)
   if (tool === 'add_transaction' && confidence < 0.6) {
     return { needsConfirm: false, reason: null };
   }
 
-  // 1. Confidence AI rendah (< 0.7)
   if (confidence < 0.7) {
     return {
       needsConfirm: true,
@@ -64,11 +49,9 @@ function checkNeedsConfirmation(action, confidence, originalText) {
     };
   }
 
-  // 2. Cross-check nominal jika action add_transaction
   if (tool === 'add_transaction' && args.amount) {
     const aiAmount = Number(args.amount);
 
-    // Cek ambang transaksi besar (>= Rp 1.000.000)
     if (aiAmount >= 1_000_000) {
       return {
         needsConfirm: true,
@@ -76,7 +59,6 @@ function checkNeedsConfirmation(action, confidence, originalText) {
       };
     }
 
-    // Cek kecocokan nominal dengan regex extractor
     const extracted = extractRupiah(originalText);
     if (extracted.length > 0 && !extracted.includes(aiAmount)) {
       return {
@@ -89,17 +71,6 @@ function checkNeedsConfirmation(action, confidence, originalText) {
   return { needsConfirm: false, reason: null };
 }
 
-/**
- * Eksekusi satu aksi tool yang dipilih oleh AI atau dikonfirmasi dari pending_actions.
- * @param {object} action { tool: string, args: object }
- * @param {object} context
- * @param {string} context.messageText
- * @param {number} [context.confidence=1.0]
- * @param {string} [context.waMessageId]
- * @param {string} [context.botReplyId]
- * @param {boolean} [context.skipConfirmation=false]
- * @returns {Promise<{ status: 'executed'|'pending', reply: string, data?: any }>}
- */
 export async function executeTool(action, context = {}) {
   const {
     messageText = '',
@@ -114,7 +85,6 @@ export async function executeTool(action, context = {}) {
   const db = client || pool;
   const currentPeriod = periodId ? { id: periodId } : await ensureCurrentPeriod(db);
 
-  // 1. Cek apakah aksi memerlukan konfirmasi (jika belum dilewati lewat "ya")
   if (!skipConfirmation) {
     const { needsConfirm, reason } = checkNeedsConfirmation(action, confidence, messageText);
     if (needsConfirm) {
@@ -146,7 +116,6 @@ export async function executeTool(action, context = {}) {
     }
   }
 
-  // 2. Eksekusi tool sesuai nama tool
   switch (action.tool) {
     case 'add_transaction': {
       const {
@@ -163,7 +132,6 @@ export async function executeTool(action, context = {}) {
       let categoryId = directCatId || null;
       let pocketId = directPocketId || null;
 
-      // Cari kategori dari catName jika belum ada ID
       if (!categoryId && catName) {
         const cat = await getCategoryByName(catName);
         if (cat) {
@@ -172,7 +140,6 @@ export async function executeTool(action, context = {}) {
         }
       }
 
-      // Jika kategori belum ketemu, cek aturan kata kunci (category_rules)
       if (!categoryId) {
         const ruleMatch = await findCategoryByRule(note || messageText);
         if (ruleMatch) {
@@ -181,7 +148,6 @@ export async function executeTool(action, context = {}) {
         }
       }
 
-      // Lapis 3: Tanya Pengguna (confidence < 0.6 atau kategori tidak ditemukan)
       if (!skipConfirmation && (!categoryId || confidence < 0.6)) {
         const activeCategories = await getCategories({
           activeOnly: true,
@@ -227,7 +193,6 @@ export async function executeTool(action, context = {}) {
         }
       }
 
-      // Jika ada nama kantong eksplisit di argumen, gunakan kantong itu
       if (pocketName) {
         const p = await getPocketByName(pocketName, db);
         if (p) pocketId = p.id;
@@ -251,7 +216,6 @@ export async function executeTool(action, context = {}) {
         db
       );
 
-      // Ambil saldo kantong setelah transaksi untuk balasan template
       let pocketInfo = '';
       if (pocketId) {
         const pBal = await getPocketBalance(currentPeriod.id, pocketId, db);
@@ -419,7 +383,6 @@ export async function executeTool(action, context = {}) {
       };
     }
 
-    // ---------- Tool Baca / Tanya Data (Fase 3 & prd.md §12.4) ----------
     case 'get_total_money': {
       const data = await getTotalMoney(currentPeriod.id);
       const pockets = await getPocketBalances(currentPeriod.id);
@@ -529,8 +492,6 @@ export async function executeTool(action, context = {}) {
       return { status: 'executed', reply, data };
     }
 
-    // ---- Fase 4: Agenda Tools ----
-
     case 'add_event': {
       const { kind = 'event', title, starts_at, ends_at, recurrence, remind_offsets } = action.args;
       if (!title) throw new Error('Judul event wajib diisi.');
@@ -567,7 +528,7 @@ export async function executeTool(action, context = {}) {
 
       let taskId = event_id;
       if (!taskId && title) {
-        // Cari berdasarkan judul
+
         const res = await pool.query(
           "SELECT id FROM events WHERE kind='task' AND status='open' AND title ILIKE $1 LIMIT 1",
           [`%${title}%`]
@@ -630,8 +591,6 @@ export async function executeTool(action, context = {}) {
       });
       return { status: 'executed', reply, data: rows };
     }
-
-    // ---- Fase 6: Hutang & Piutang ----
 
     case 'add_debt': {
       const { person, direction, amount, due_date, note, affect_balance, pocket } = action.args;
@@ -696,8 +655,6 @@ export async function executeTool(action, context = {}) {
       return { status: 'executed', reply, data: res };
     }
 
-    // ---- Fase 6C: Tagihan Berulang ----
-
     case 'add_recurring_bill': {
       const { name, amount, day_of_month, category, pocket, remind_days_before, auto_post } = action.args;
       let categoryId = null;
@@ -738,8 +695,6 @@ export async function executeTool(action, context = {}) {
       return { status: 'executed', reply, data: res };
     }
 
-    // ---- Fase 6D: Target Tabungan ----
-
     case 'add_goal': {
       const { name, target_amount, deadline } = action.args;
       const goal = await addGoal({ name, targetAmount: target_amount, deadline });
@@ -757,7 +712,6 @@ export async function executeTool(action, context = {}) {
     case 'contribute_goal': {
       const { goal_name, goal_id, amount, pocket, note } = action.args;
 
-      // Cari goal berdasarkan nama atau ID
       let resolvedGoalId = goal_id;
       if (!resolvedGoalId && goal_name) {
         const foundGoal = await getGoalByName(goal_name);
@@ -796,7 +750,7 @@ export async function executeTool(action, context = {}) {
       const { name, goal_id, status } = action.args || {};
       let replyData;
       if (goal_id || name) {
-        // Satu goal spesifik
+
         const goal = goal_id
           ? await (async () => {
               const { getGoalById } = await import('../services/goals.js');
@@ -814,7 +768,7 @@ export async function executeTool(action, context = {}) {
           deadline: goal.deadline,
         };
       } else {
-        // Semua goals
+
         const goals = await listGoals({ status: status || 'active' });
         replyData = goals.map((g) => ({
           name: g.name,

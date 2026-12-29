@@ -4,17 +4,12 @@ import { logger } from '../utils/logger.js';
 import { CONSTANTS } from '../config/constants.js';
 import { getAiRpmLimit } from '../services/settings.js';
 
-// Sliding window rate limiter untuk Groq API
 const requestTimestamps = [];
 
-/**
- * Tunggu slot rate limit tersedia sesuai `groq_rpm_limit` di settings / GROQ_RPM_LIMIT (F5b).
- */
 async function waitForRateLimitSlot() {
   const limit = await getAiRpmLimit();
   const now = Date.now();
 
-  // Bersihkan timestamp yang lebih dari 60 detik lalu
   while (requestTimestamps.length > 0 && now - requestTimestamps[0] >= 60000) {
     requestTimestamps.shift();
   }
@@ -37,9 +32,6 @@ export function resetRateLimiterForTest() {
   requestTimestamps.length = 0;
 }
 
-/**
- * Mencatat penggunaan token dan latensi AI ke database (tabel ai_usage_log).
- */
 async function logAiUsage({ model, purpose, tokensIn, tokensOut, latencyMs, ok, error }) {
   try {
     await pool.query(
@@ -52,28 +44,11 @@ async function logAiUsage({ model, purpose, tokensIn, tokensOut, latencyMs, ok, 
   }
 }
 
-/**
- * Membersihkan output teks dari blok <think>...</think> jika dihasilkan model penalaran.
- * @param {string} text
- * @returns {string}
- */
 export function cleanAiOutput(text) {
   if (!text || typeof text !== 'string') return '';
   return text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
 }
 
-/**
- * Panggilan OpenAI-compatible Chat Completion ke Groq API.
- * Menggunakan fetch bawaan Node.js, rate limiting, retry otomatis, dan logging.
- *
- * @param {object} params
- * @param {Array<{ role: string, content: string }>} params.messages
- * @param {number} [params.temperature=0.7]
- * @param {number} [params.maxTokens=400]
- * @param {string} [params.purpose='chat']
- * @param {string} [params.model]
- * @returns {Promise<string>}
- */
 export async function chatCompletion({
   messages,
   temperature = 0.7,
@@ -105,7 +80,7 @@ export async function chatCompletion({
 
   const startTime = Date.now();
   let attempt = 0;
-  const maxAttempts = 5; // hingga 5 percobaan — lebih resilient terhadap Groq rate-limit 429
+  const maxAttempts = 5;
 
   while (attempt < maxAttempts) {
     attempt++;
@@ -125,12 +100,10 @@ export async function chatCompletion({
 
       clearTimeout(timeout);
 
-      // Handle rate limit 429 atau 5xx
       if (!res.ok) {
         const errorBody = await res.text();
         const retryAfterHeader = res.headers.get('retry-after');
 
-        // Jika model utama rate-limited (429), beralih ke model cadangan
         if (res.status === 429 && currentModel !== fallbackModel) {
           logger.warn(
             { from: currentModel, to: fallbackModel },

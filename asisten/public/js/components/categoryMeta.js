@@ -1,14 +1,9 @@
-/**
- * Pemetaan baku ikon & warna kategori/kantong (design-system.md §2.5).
- * Warna hanya dari token yang diizinkan.
- */
-
 const ROTATION = [
-  { color: '#3B7DED', bg: '#E8F0FD' }, // Cobalt
-  { color: '#8B5CF6', bg: '#EDE9FE' }, // Violet
-  { color: '#EC4899', bg: '#FCE7F3' }, // Rose
-  { color: '#F59E0B', bg: '#FEF3C7' }, // Amber
-  { color: '#F26444', bg: '#FDECE8' }, // Coral
+  { color: '#3B7DED', bg: '#E8F0FD' },
+  { color: '#8B5CF6', bg: '#EDE9FE' },
+  { color: '#EC4899', bg: '#FCE7F3' },
+  { color: '#F59E0B', bg: '#FEF3C7' },
+  { color: '#F26444', bg: '#FDECE8' },
 ];
 
 const CATEGORY_MAP = {

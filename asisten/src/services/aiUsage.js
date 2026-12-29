@@ -1,20 +1,10 @@
-/**
- * Service Analitik Pemakaian AI (F11).
- * Hanya membaca agregasi dari ai_usage_log tanpa mengekspos isi prompt, balasan, atau kunci API.
- */
-
 import { pool } from '../db/pool.js';
 import { nowWib, formatWib } from '../utils/time.js';
 import { CONSTANTS } from '../config/constants.js';
 
-/**
- * Mengambil ringkasan, breakdown harian, breakdown purpose, dan error terbaru pemakaian AI.
- * @param {number} [days=7] Jumlah hari (1..30)
- * @param {import('pg').PoolClient} [client]
- */
 export async function getUsage(days = 7, client = pool) {
   const numDays = Math.min(Math.max(Number(days) || 7, 1), 30);
-  // Mulai dari awal hari WIB (numDays - 1 hari ke belakang) agar baris daily maksimal numDays baris
+
   const startDt = nowWib()
     .setZone(CONSTANTS.TIMEZONE)
     .startOf('day')

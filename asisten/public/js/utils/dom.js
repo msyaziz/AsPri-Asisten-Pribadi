@@ -1,16 +1,5 @@
-/**
- * Helper DOM aman (anti-XSS): tidak menggunakan innerHTML dengan data pengguna.
- */
-
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/**
- * Buat elemen HTML dengan atribut, listener, dan anak aman.
- * @param {string} tag
- * @param {object} [attrs]
- * @param {...(Node|string|number|null|undefined|false)} children
- * @returns {HTMLElement}
- */
 export function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
 
@@ -43,11 +32,6 @@ export function el(tag, attrs = {}, ...children) {
   return node;
 }
 
-/**
- * Tambahkan anak ke parent dengan mengabaikan null/false/undefined.
- * @param {Node} parent
- * @param {Array} children
- */
 export function appendChildren(parent, children) {
   for (const child of children) {
     if (child === null || child === undefined || child === false) continue;
@@ -61,13 +45,6 @@ export function appendChildren(parent, children) {
   }
 }
 
-/**
- * Buat elemen SVG <use> merujuk sprite ikon di index.html.
- * @param {string} name Nama ikon tanpa prefix `i-` (contoh: 'grid', 'plus', 'wallet')
- * @param {number} [size=16]
- * @param {string} [color]
- * @returns {SVGSVGElement}
- */
 export function icon(name, size = 16, color = '') {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('width', String(size));
@@ -80,12 +57,6 @@ export function icon(name, size = 16, color = '') {
   return svg;
 }
 
-/**
- * Buat komponen icon-chip baku (32 atau 40, R8).
- * @param {string} iconName
- * @param {{ size?: 32|40, iconSize?: number, bg: string, color: string }} opts
- * @returns {HTMLElement}
- */
 export function iconChip(iconName, { size = 40, iconSize, bg, color }) {
   const iSize = iconSize || (size === 32 ? 16 : 20);
   return el(

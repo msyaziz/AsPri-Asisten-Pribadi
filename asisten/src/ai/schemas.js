@@ -1,8 +1,3 @@
-/**
- * Skema Zod untuk Agentic AI (Understand & Actions).
- * Sesuai prd.md §12.3, §12.5, 02-fase2-keuangan-inti.md, 04-fase4-agenda.md.
- */
-
 import { z } from 'zod';
 
 export const AddTransactionActionSchema = z.object({
@@ -82,7 +77,6 @@ export const TransferBetweenPocketsActionSchema = z.object({
   }),
 });
 
-// Tool Baca untuk Tanya Data (Fase 3 & prd.md §12.4)
 export const GetTotalMoneyActionSchema = z.object({
   tool: z.literal('get_total_money'),
   args: z.object({}).optional().default({}),
@@ -156,16 +150,14 @@ export const GetMonthlyReportActionSchema = z.object({
     .default({}),
 });
 
-// ---- Fase 4: Agenda Action Schemas ----
-
 export const AddEventActionSchema = z.object({
   tool: z.literal('add_event'),
   args: z.object({
     kind: z.enum(['event', 'task']).default('event'),
     title: z.string().min(1).max(200),
-    starts_at: z.string().min(1), // ISO datetime string
+    starts_at: z.string().min(1),
     ends_at: z.string().optional(),
-    recurrence: z.string().optional(), // 'daily' | 'weekly:MON' | 'monthly:15'
+    recurrence: z.string().optional(),
     remind_offsets: z.array(z.number().int().nonnegative()).optional(),
   }),
 });
@@ -174,7 +166,7 @@ export const CompleteTaskActionSchema = z.object({
   tool: z.literal('complete_task'),
   args: z.object({
     event_id: z.number().int().positive().optional(),
-    title: z.string().optional(), // fallback: cari berdasarkan judul
+    title: z.string().optional(),
   }),
 });
 
@@ -205,8 +197,6 @@ export const SearchNotesActionSchema = z.object({
     keyword: z.string().min(1),
   }),
 });
-
-// ---- Fase 6: Hutang & Piutang Schemas ----
 
 export const AddDebtActionSchema = z.object({
   tool: z.literal('add_debt'),
@@ -244,8 +234,6 @@ export const GetDebtsActionSchema = z.object({
     .default({}),
 });
 
-// ---- Fase 6D: Target Tabungan (Savings Goals) Schemas ----
-
 export const AddGoalActionSchema = z.object({
   tool: z.literal('add_goal'),
   args: z.object({
@@ -277,8 +265,6 @@ export const GetGoalProgressActionSchema = z.object({
     .optional()
     .default({}),
 });
-
-// ---- Fase 6C: Tagihan Berulang (Recurring Bills) Schemas ----
 
 export const AddRecurringBillActionSchema = z.object({
   tool: z.literal('add_recurring_bill'),
@@ -319,19 +305,19 @@ export const ActionSchema = z.discriminatedUnion('tool', [
   GetIncomeActionSchema,
   ListTransactionsActionSchema,
   GetMonthlyReportActionSchema,
-  // Fase 4
+
   AddEventActionSchema,
   CompleteTaskActionSchema,
   AddNoteActionSchema,
   ListEventsActionSchema,
   SearchNotesActionSchema,
-  // Fase 6
+
   AddDebtActionSchema,
   PayDebtActionSchema,
   GetDebtsActionSchema,
   AddRecurringBillActionSchema,
   ListBillsActionSchema,
-  // Fase 6D
+
   AddGoalActionSchema,
   ContributeGoalActionSchema,
   GetGoalProgressActionSchema,
@@ -345,11 +331,11 @@ export const INTENTS = [
   'tanya_data',
   'chat_biasa',
   'klarifikasi',
-  // Fase 4
+
   'tambah_jadwal',
   'selesai_tugas',
   'catat_note',
-  // Fase 6
+
   'hutang_piutang',
   'tagihan_berulang',
   'target_tabungan',

@@ -1,8 +1,3 @@
-/**
- * Service Tagihan Berulang (Recurring Bills - Checkpoint 6C).
- * Sesuai prd.md §8.12, §9.3, §13.4, §15 dan 06-fase6-fitur-lanjutan.md.
- */
-
 import { pool } from '../db/pool.js';
 import { addTransaction } from './transactions.js';
 import { ensureCurrentPeriod, getPeriodByDate } from './periods.js';
@@ -12,20 +7,6 @@ import { formatRupiah } from '../utils/rupiah.js';
 import { sendText } from '../bot/sender.js';
 import { logger } from '../utils/logger.js';
 
-/**
- * Menambahkan tagihan berulang baru.
- * @param {object} params
- * @param {string} params.name Nama tagihan (misal "Internet Indihome", "Netflix")
- * @param {number|bigint} params.amount Nominal tagihan
- * @param {number} params.dayOfMonth Tanggal jatuh tempo bulanan (1-31)
- * @param {number} [params.categoryId] Kategori pengeluaran
- * @param {number} [params.pocketId] Kantong sumber dana
- * @param {number} [params.remindDaysBefore=3] Pengingat H-N (default 3)
- * @param {boolean} [params.autoPost=false] Apakah membuat transaksi otomatis pada tanggal jatuh tempo
- * @param {boolean} [params.isActive=true] Status aktif
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function addBill(params, client = pool) {
   const {
     name,
@@ -77,16 +58,6 @@ export async function addBill(params, client = pool) {
   };
 }
 
-/**
- * Mengambil daftar tagihan berulang dengan filter dan pagination.
- * @param {object} [filter]
- * @param {boolean} [filter.isActive]
- * @param {string} [filter.q]
- * @param {number} [filter.page=1]
- * @param {number} [filter.limit=50]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function listBills(filter = {}, client = pool) {
   const { isActive, period, q, page = 1, limit = 50 } = filter;
 
@@ -173,12 +144,6 @@ export async function listBills(filter = {}, client = pool) {
   };
 }
 
-/**
- * Mengambil tagihan berulang berdasarkan ID.
- * @param {number} id
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function getBillById(id, client = pool) {
   const curPeriod = await ensureCurrentPeriod(client);
   const res = await client.query(
@@ -217,13 +182,6 @@ export async function getBillById(id, client = pool) {
   };
 }
 
-/**
- * Memperbarui data tagihan berulang.
- * @param {number} id
- * @param {object} updates
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function updateBill(id, updates, client = pool) {
   const allowed = [
     'name',
@@ -264,12 +222,6 @@ export async function updateBill(id, updates, client = pool) {
   return getBillById(id, client);
 }
 
-/**
- * Soft delete tagihan berulang.
- * @param {number} id
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function deleteBill(id, client = pool) {
   const old = await getBillById(id, client);
   await client.query(
@@ -279,14 +231,6 @@ export async function deleteBill(id, client = pool) {
   return old;
 }
 
-/**
- * Mengambil tagihan yang akan jatuh tempo dalam rentang hari ke depan.
- * Digunakan untuk daily briefing atau laporan.
- * @param {number} [daysAhead=7]
- * @param {string} [targetDate] Format YYYY-MM-DD
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object[]>}
- */
 export async function getUpcomingBills(daysAhead = 7, targetDate = null, client = pool) {
   const dt = targetDate ? nowWib().set({ year: Number(targetDate.split('-')[0]), month: Number(targetDate.split('-')[1]), day: Number(targetDate.split('-')[2]) }) : nowWib();
   const currentDay = dt.day;
@@ -319,20 +263,6 @@ export async function getUpcomingBills(daysAhead = 7, targetDate = null, client 
   return upcoming;
 }
 
-/**
- * Mencatat pembayaran tagihan berulang (F4) dalam satu transaksi database atomik.
- * Mencegah pembayaran ganda pada periode yang sama via indeks unik uq_bill_period.
- *
- * @param {number} billId
- * @param {object} [input={}]
- * @param {number|bigint} [input.amount]
- * @param {string} [input.date] Format YYYY-MM-DD
- * @param {number} [input.pocket_id]
- * @param {object} [opts={}]
- * @param {'dashboard'|'recurring'|'teks'} [opts.source='dashboard']
- * @param {string} [opts.note]
- * @param {import('pg').PoolClient} [externalClient]
- */
 export async function payBill(billId, input = {}, opts = {}, externalClient = null) {
   const manageTx = !externalClient || externalClient === pool;
   const client = manageTx ? await pool.connect() : externalClient;
@@ -434,16 +364,6 @@ export async function payBill(billId, input = {}, opts = {}, externalClient = nu
   }
 }
 
-/**
- * Memproses tagihan berulang:
- * 1. Auto-post transaksi jika auto_post = true dan hari ini adalah day_of_month (memanggil payBill).
- * 2. Mengirim pengingat H-N untuk tagihan yang mendekati jatuh tempo.
- * @param {object} [opts]
- * @param {string} [opts.targetDate] Format YYYY-MM-DD
- * @param {string} [opts.targetJid] WhatsApp JID untuk kirim notifikasi
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<{ posted: object[], reminded: object[] }>}
- */
 export async function processRecurringBills(opts = {}, client = pool) {
   const { targetDate = null, targetJid = null } = opts;
   const dt = targetDate
@@ -477,7 +397,6 @@ export async function processRecurringBills(opts = {}, client = pool) {
     const billAmount = BigInt(bill.amount);
     const amountStr = formatRupiah(billAmount);
 
-    // 1. Cek Auto-Post: hari ini adalah tanggal tagih dan auto_post aktif
     if (bill.day_of_month === currentDay && bill.auto_post) {
       try {
         const payRes = await payBill(
@@ -501,17 +420,16 @@ export async function processRecurringBills(opts = {}, client = pool) {
         }
       } catch (err) {
         if (err.code === 'ALREADY_PAID') {
-          // Idempoten: sudah dibayar pada periode ini
+
         } else {
           logger.error({ err: err.message, billId: bill.id }, 'Gagal auto-post tagihan');
         }
       }
     }
 
-    // 2. Cek Pengingat H-N
     const diff = bill.day_of_month - currentDay;
     if (diff >= 0 && diff <= bill.remind_days_before) {
-      // Cek apakah hari ini sudah pernah dikirimi notifikasi
+
       const lastNotified = bill.last_notified_at ? formatWib(bill.last_notified_at, 'yyyy-MM-dd') : null;
       if (lastNotified !== todayStr) {
         reminded.push({ bill, daysUntilDue: diff });

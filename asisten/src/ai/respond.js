@@ -1,20 +1,7 @@
-/**
- * Modul Perangkai Jawaban Tanya Data (Respond Agent).
- * Merangkai jawaban ramah dan ringkas HANYA berdasarkan data query backend.
- * Sesuai prd.md §12.2 dan §12.6.
- */
-
 import { chatCompletion } from './groq.js';
 import { formatRupiah } from '../utils/rupiah.js';
 import { logger } from '../utils/logger.js';
 
-/**
- * Merangkai jawaban untuk pertanyaan data pengguna berdasarkan hasil eksekusi tool baca.
- * @param {object} params
- * @param {string} params.question Pertanyaan asli pengguna
- * @param {object} params.data Data JSON hasil query tool baca
- * @returns {Promise<string>}
- */
 export async function respondToDataQuery({ question, data }) {
   const safeDataJson = JSON.stringify(
     data,
@@ -48,12 +35,6 @@ ${safeDataJson}`;
   }
 }
 
-/**
- * Fallback sederhana jika AI sedang tidak dapat dihubungi.
- * Menjamin jawaban tetap akurat dan tidak melanggar aturan angka.
- * @param {object} data
- * @returns {string}
- */
 export function formatFallbackResponse(data) {
   if (!data) return 'Maaf, data belum tersedia.';
 

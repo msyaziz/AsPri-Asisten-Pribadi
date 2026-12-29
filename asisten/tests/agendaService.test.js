@@ -1,8 +1,3 @@
-/**
- * Test service events & notes (Checkpoint B – Fase 4)
- * Membutuhkan koneksi DB aktif.
- */
-
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { pool } from '../src/db/pool.js';
 import { addEvent, completeTask, listEvents } from '../src/services/events.js';
@@ -36,12 +31,10 @@ describe('Service: events', () => {
     });
     expect(typeof id).toBe('number');
 
-    // Verifikasi event ada
     const ev = await pool.query('SELECT * FROM events WHERE id = $1', [id]);
     expect(ev.rows[0].title).toBe('TEST_Meeting Klien');
     expect(ev.rows[0].status).toBe('open');
 
-    // Verifikasi reminders terbuat
     const rem = await pool.query('SELECT * FROM reminders WHERE event_id = $1 ORDER BY offset_minutes', [id]);
     expect(rem.rowCount).toBe(2);
     expect(rem.rows[0].offset_minutes).toBe(30);

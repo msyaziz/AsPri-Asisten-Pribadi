@@ -1,15 +1,5 @@
-/**
- * Service Kantong & Alokasi.
- * Sesuai prd.md §8.2, §8.3, §9.3-9.5 dan 02-fase2-keuangan-inti.md.
- */
-
 import { pool } from '../db/pool.js';
 
-/**
- * Mengambil semua kantong aktif.
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<Array<object>>}
- */
 export async function getActivePockets(client = pool) {
   const res = await client.query(
     'SELECT * FROM pockets WHERE is_active = TRUE ORDER BY sort_order, id'
@@ -17,12 +7,6 @@ export async function getActivePockets(client = pool) {
   return res.rows;
 }
 
-/**
- * Mencari kantong berdasarkan nama (case-insensitive).
- * @param {string} name
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object|null>}
- */
 export async function getPocketByName(name, client = pool) {
   if (!name) return null;
   const res = await client.query(
@@ -32,23 +16,11 @@ export async function getPocketByName(name, client = pool) {
   return res.rows[0] || null;
 }
 
-/**
- * Mencari kantong berdasarkan ID.
- * @param {number} id
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object|null>}
- */
 export async function getPocketById(id, client = pool) {
   const res = await client.query('SELECT * FROM pockets WHERE id = $1', [id]);
   return res.rows[0] || null;
 }
 
-/**
- * Mengambil saldo seluruh kantong pada periode tertentu dari view `v_pocket_balance`.
- * @param {number} periodId
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<Array<object>>}
- */
 export async function getPocketBalances(periodId, client = pool) {
   const res = await client.query(
     `SELECT
@@ -89,13 +61,6 @@ export async function getPocketBalances(periodId, client = pool) {
   }));
 }
 
-/**
- * Mengambil saldo satu kantong pada periode tertentu.
- * @param {number} periodId
- * @param {number} pocketId
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object|null>}
- */
 export async function getPocketBalance(periodId, pocketId, client = pool) {
   const res = await client.query(
     `SELECT
@@ -124,15 +89,6 @@ export async function getPocketBalance(periodId, pocketId, client = pool) {
   };
 }
 
-/**
- * Membuat kantong baru.
- * @param {object} param
- * @param {string} param.name
- * @param {number} [param.sortOrder=0]
- * @param {'carry'|'return'} [param.rolloverMode='carry']
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function createPocket(
   nameOrObj,
   rolloverMode = 'carry',
@@ -160,7 +116,6 @@ export async function createPocket(
   );
   const pocket = res.rows[0];
 
-  // Inisialisasi di semua periode terbuka (open)
   const openPeriods = await client.query("SELECT id FROM periods WHERE status = 'open'");
   for (const pr of openPeriods.rows) {
     await client.query(
@@ -174,13 +129,6 @@ export async function createPocket(
   return pocket;
 }
 
-/**
- * Mengubah nama kantong.
- * @param {number} id
- * @param {string} newName
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function renamePocket(id, newName, client = pool) {
   const res = await client.query(
     'UPDATE pockets SET name = $1 WHERE id = $2 RETURNING *',
@@ -192,13 +140,6 @@ export async function renamePocket(id, newName, client = pool) {
   return res.rows[0];
 }
 
-/**
- * Mengatur status aktif/non-aktif kantong.
- * @param {number} id
- * @param {boolean} isActive
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function setPocketActive(id, isActive, client = pool) {
   const res = await client.query(
     'UPDATE pockets SET is_active = $1 WHERE id = $2 RETURNING *',
@@ -210,13 +151,6 @@ export async function setPocketActive(id, isActive, client = pool) {
   return res.rows[0];
 }
 
-/**
- * Mengubah mode rollover kantong ('carry' | 'return').
- * @param {number|string} idOrName ID atau nama kantong
- * @param {'carry'|'return'} mode
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function setRolloverMode(idOrName, mode, client = pool) {
   if (mode !== 'carry' && mode !== 'return') {
     throw new Error(`Mode rollover tidak valid: ${mode}. Gunakan 'carry' atau 'return'.`);
@@ -241,13 +175,6 @@ export async function setRolloverMode(idOrName, mode, client = pool) {
   return res.rows[0];
 }
 
-/**
- * Memperbarui data kantong (nama, is_active, sort_order, rollover_mode).
- * @param {number} id
- * @param {object} patch
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function updatePocket(id, patch, client = pool) {
   const updates = [];
   const values = [];
@@ -285,18 +212,8 @@ export async function updatePocket(id, patch, client = pool) {
   return res.rows[0];
 }
 
-
-/**
- * Mengatur alokasi persentase/nominal untuk kantong-kantong di suatu periode.
- * Menghitung ulang `alloc_amount = FLOOR(persen/100 * total_uang_bulanan)` jika sudah ada uang bulanan.
- * Total persentase seluruh kantong tidak boleh melebihi 100%.
- * @param {number} periodId
- * @param {Array<{ pocketId?: number, pocketName?: string, percent?: number, amount?: number }>} items
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<{ updatedPockets: Array<object>, totalPercent: number }>}
- */
 export async function setAllocations(periodId, items, client = pool) {
-  // 1. Ambil semua baris period_pockets untuk periode ini
+
   const existingRes = await client.query(
     `SELECT pp.pocket_id, p.name AS pocket_name, pp.alloc_percent, pp.alloc_amount
      FROM period_pockets pp
@@ -315,7 +232,6 @@ export async function setAllocations(periodId, items, client = pool) {
     });
   }
 
-  // 2. Terapkan update dari items ke map
   for (const item of items) {
     let pocketId = item.pocketId;
     if (!pocketId && item.pocketName) {
@@ -325,7 +241,7 @@ export async function setAllocations(periodId, items, client = pool) {
     }
 
     if (!pocketMap.has(pocketId)) {
-      // Pastikan ada di period_pockets
+
       const p = await getPocketById(pocketId, client);
       if (!p) throw new Error(`Kantong dengan ID ${pocketId} tidak ditemukan.`);
       pocketMap.set(pocketId, {
@@ -345,19 +261,17 @@ export async function setAllocations(periodId, items, client = pool) {
     }
   }
 
-  // 3. Validasi: total persen <= 100%
   let totalPercent = 0;
   for (const p of pocketMap.values()) {
     totalPercent += p.percent;
   }
-  // Toleransi floating point 0.001
+
   if (totalPercent > 100.001) {
     throw new Error(
       `Total alokasi melebihi 100% (saat ini ${totalPercent.toFixed(1)}%). Harap kurangi persentase.`
     );
   }
 
-  // 4. Hitung total uang bulanan di periode ini
   const incomeRes = await client.query(
     `SELECT COALESCE(SUM(amount), 0) AS total
      FROM transactions
@@ -366,12 +280,11 @@ export async function setAllocations(periodId, items, client = pool) {
   );
   const totalMonthlyIncome = BigInt(incomeRes.rows[0].total || 0);
 
-  // 5. Simpan ke database
   const updatedPockets = [];
   for (const p of pocketMap.values()) {
     let allocAmount = p.amount;
     if (p.percent > 0 && totalMonthlyIncome > 0n) {
-      // alloc_amount = FLOOR(persen/100 * uang_bulanan)
+
       allocAmount = (BigInt(Math.floor(p.percent * 100)) * totalMonthlyIncome) / 10000n;
     }
 

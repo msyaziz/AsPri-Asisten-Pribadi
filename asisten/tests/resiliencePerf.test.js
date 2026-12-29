@@ -85,8 +85,7 @@ describe('Checkpoint 7C — Ketahanan (Resilience) & Performa Kode', () => {
 
   describe('3. Ketahanan Gangguan AI (Groq Timeout & Error)', () => {
     it('ketika Groq mengalami kegagalan/offline, understandMessage tidak crash dan mengembalikan fallback', async () => {
-      // Panggil pesan non-fastpath dengan kata unik agar memicu fallback jika fetch gagal
-      // Kita mock global.fetch sementara untuk mensimulasikan internet putus / Groq down
+
       const originalFetch = global.fetch;
       global.fetch = vi.fn().mockRejectedValue(new Error('fetch failed: getaddrinfo EAI_AGAIN api.groq.com'));
 
@@ -108,7 +107,6 @@ describe('Checkpoint 7C — Ketahanan (Resilience) & Performa Kode', () => {
       vi.spyOn(whitelist, 'isAllowed').mockResolvedValue(true);
       const sendTextSpy = vi.spyOn(sender, 'sendText').mockResolvedValue(['msg_mock_reply']);
 
-      // Buat pesan dari JID valid tetapi paksa error di dalam proses
       const mockMsg = {
         key: {
           id: 'TEST_MSG_ERR_' + Date.now(),
@@ -120,13 +118,12 @@ describe('Checkpoint 7C — Ketahanan (Resilience) & Performa Kode', () => {
         },
       };
 
-      // Simulasikan database error saat eksekusi query (mis. PostgreSQL restart / down)
       const originalQuery = pool.query;
       pool.query = vi.fn().mockRejectedValue(new Error('Connection terminated unexpectedly'));
 
       try {
         await expect(processSingleMessage(mockMsg)).resolves.not.toThrow();
-        // Bot mencoba mengirim pemberitahuan gangguan teknis tanpa crash
+
         expect(sendTextSpy).toHaveBeenCalled();
         const calledMessage = sendTextSpy.mock.calls[0]?.[1] || '';
         expect(calledMessage).toMatch(/gangguan/i);
@@ -142,11 +139,11 @@ describe('Checkpoint 7C — Ketahanan (Resilience) & Performa Kode', () => {
     it('nowWib selalu menghasilkan zona waktu Asia/Jakarta (+07:00)', () => {
       const dt = nowWib();
       expect(dt.zoneName).toBe('Asia/Jakarta');
-      expect(dt.offset).toBe(420); // 7 jam * 60 menit = 420 menit
+      expect(dt.offset).toBe(420);
     });
 
     it('formatWib memformat waktu UTC ke WIB secara tepat (+7 jam)', () => {
-      // 2026-11-22 00:00:00 UTC = 2026-11-22 07:00:00 WIB
+
       const utcDate = new Date('2026-11-22T00:00:00Z');
       const formatted = formatWib(utcDate, 'yyyy-MM-dd HH:mm');
       expect(formatted).toBe('2026-11-22 07:00');
@@ -178,7 +175,6 @@ describe('Checkpoint 7C — Ketahanan (Resilience) & Performa Kode', () => {
       const rssMb = Math.round(mem.rss / 1024 / 1024);
       const heapUsedMb = Math.round(mem.heapUsed / 1024 / 1024);
 
-      // Pastikan memori wajar (jauh di bawah 384MB batas STB)
       expect(rssMb).toBeLessThan(384);
       expect(heapUsedMb).toBeLessThan(256);
     });
@@ -189,7 +185,7 @@ describe('Checkpoint 7C — Ketahanan (Resilience) & Performa Kode', () => {
 
       const tasks = Array.from({ length: 20 }, (_, i) => () =>
         new Promise((resolve) => {
-          const buffer = Buffer.alloc(10 * 1024); // 10KB dummy data per pesan
+          const buffer = Buffer.alloc(10 * 1024);
           resolve(buffer.length);
         })
       );
@@ -198,7 +194,7 @@ describe('Checkpoint 7C — Ketahanan (Resilience) & Performa Kode', () => {
 
       const endMem = process.memoryUsage().heapUsed;
       const growthMb = (endMem - startMem) / 1024 / 1024;
-      // Pertumbuhan memori tidak boleh liar (< 30MB)
+
       expect(growthMb).toBeLessThan(30);
     });
   });

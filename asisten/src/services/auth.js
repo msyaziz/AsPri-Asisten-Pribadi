@@ -1,8 +1,3 @@
-/**
- * Service Autentikasi Admin & Penggantian Kata Sandi (F5a).
- * Cost bcrypt disamakan dengan scripts/create-admin.js (10).
- */
-
 import bcrypt from 'bcryptjs';
 import { pool } from '../db/pool.js';
 
@@ -15,14 +10,6 @@ function createServiceError(code, statusCode, message) {
   return err;
 }
 
-/**
- * Mengganti kata sandi admin dengan verifikasi kata sandi lama dan mencatat password_changed_at.
- * @param {number} userId
- * @param {string} currentPassword
- * @param {string} newPassword
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<{ id: number, email: string, passwordChangedAt: Date }>}
- */
 export async function changePassword(userId, currentPassword, newPassword, client = pool) {
   if (!currentPassword || !newPassword) {
     throw createServiceError('VALIDATION_ERROR', 400, 'Kata sandi lama dan baru wajib diisi.');

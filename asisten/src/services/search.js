@@ -1,8 +1,3 @@
-/**
- * Service Pencarian Global Lintas Tipe Data (F9).
- * Menggunakan escaping ILIKE yang aman (\, %, _) dan membatasi transaksi 12 bulan terakhir.
- */
-
 import { pool } from '../db/pool.js';
 import { formatWib, nowWib } from '../utils/time.js';
 import { formatRupiah } from '../utils/rupiah.js';
@@ -11,12 +6,6 @@ function escapeIlikePattern(raw) {
   return raw.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
-/**
- * Mencari data lintas 6 entitas secara paralel: transactions, notes, events, debts, bills, goals.
- * @param {string} q
- * @param {number} [limit=5] 1..10
- * @param {import('pg').PoolClient} [client]
- */
 export async function searchGlobal(q, limit = 5, client = pool) {
   const trimmed = String(q || '').trim();
   const numLimit = Math.max(1, Math.min(Number(limit) || 5, 10));

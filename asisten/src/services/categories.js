@@ -1,8 +1,3 @@
-/**
- * Service Kategori & Category Rules (Lapis 1 Kategori Otomatis & Pembelajaran).
- * Sesuai prd.md §8.9 dan 03-fase3-ai-agent-lanjutan.md.
- */
-
 import { pool } from '../db/pool.js';
 import { logger } from '../utils/logger.js';
 
@@ -13,11 +8,6 @@ const STOP_WORDS = new Set([
   'jadi', 'ubah', 'kategori', 'pada', 'oleh', 'dengan', 'saya', 'kami'
 ]);
 
-/**
- * Mengambil daftar kategori.
- * @param {{ activeOnly?: boolean, type?: string }} [options]
- * @returns {Promise<Array<object>>}
- */
 export async function getCategories({ activeOnly = true, type = null } = {}) {
   const conditions = [];
   const params = [];
@@ -51,11 +41,6 @@ export async function getCategories({ activeOnly = true, type = null } = {}) {
   return res.rows;
 }
 
-/**
- * Mengambil kategori berdasarkan nama (case-insensitive).
- * @param {string} name
- * @returns {Promise<object|null>}
- */
 export async function getCategoryByName(name) {
   if (!name) return null;
   const res = await pool.query(
@@ -69,11 +54,6 @@ export async function getCategoryByName(name) {
   return res.rows[0] || null;
 }
 
-/**
- * Mengambil kategori berdasarkan ID.
- * @param {number} id
- * @returns {Promise<object|null>}
- */
 export async function getCategoryById(id) {
   const res = await pool.query(
     `SELECT c.id, c.name, c.type, c.default_pocket_id, p.name AS default_pocket_name, c.is_active
@@ -86,11 +66,6 @@ export async function getCategoryById(id) {
   return res.rows[0] || null;
 }
 
-/**
- * Membuat kategori baru (hanya atas perintah pengguna).
- * @param {{ name: string, type?: string, defaultPocketId?: number|null }} param0
- * @returns {Promise<object>}
- */
 export async function createCategory({ name, type = 'keluar', defaultPocketId = null }) {
   const trimmed = name.trim();
   const res = await pool.query(
@@ -103,12 +78,6 @@ export async function createCategory({ name, type = 'keluar', defaultPocketId = 
   return res.rows[0];
 }
 
-/**
- * Mengubah kategori yang sudah ada.
- * @param {number} id
- * @param {{ name?: string, type?: string, defaultPocketId?: number|null, isActive?: boolean }} updates
- * @returns {Promise<object>}
- */
 export async function updateCategory(id, updates = {}) {
   const fields = [];
   const params = [id];
@@ -144,11 +113,6 @@ export async function updateCategory(id, updates = {}) {
   return res.rows[0];
 }
 
-/**
- * Nonaktifkan kategori (soft-delete).
- * @param {number} id
- * @returns {Promise<object>}
- */
 export async function deleteCategory(id) {
   const res = await pool.query(
     `UPDATE categories SET is_active = FALSE WHERE id = $1 RETURNING *`,
@@ -157,11 +121,6 @@ export async function deleteCategory(id) {
   return res.rows[0];
 }
 
-/**
- * Mencari kategori berdasarkan kata kunci di category_rules (Lapis 1 - Instan & Gratis).
- * @param {string} text
- * @returns {Promise<{ ruleId: number, keyword: string, hits: number, source: string, categoryId: number, categoryName: string, categoryType: string, defaultPocketId: number|null, pocketName: string|null }|null>}
- */
 export async function findCategoryByRule(text) {
   if (!text) return null;
   const words = text.toLowerCase().match(/[a-z0-9]+/g) || [];
@@ -201,11 +160,6 @@ export async function findCategoryByRule(text) {
   return null;
 }
 
-/**
- * Menambahkan atau memperbarui aturan kata kunci kategori (upsert).
- * @param {{ keyword: string, categoryId: number, source?: 'seed'|'koreksi'|'ai' }} param0
- * @returns {Promise<object>}
- */
 export async function upsertCategoryRule({ keyword, categoryId, source = 'koreksi' }) {
   const normalizedKeyword = keyword.trim().toLowerCase();
   if (!normalizedKeyword) {
@@ -227,12 +181,6 @@ export async function upsertCategoryRule({ keyword, categoryId, source = 'koreks
   return res.rows[0];
 }
 
-/**
- * Belajar dari koreksi pengguna (prd.md §8.9).
- * Mengekstrak kata-kata signifikan dari catatan/teks transaksi lalu membentuk atau menaikkan aturan category_rules.
- * @param {{ text: string, categoryId: number }} param0
- * @returns {Promise<Array<object>>} Aturan yang terbentuk/diperbarui
- */
 export async function learnFromCorrection({ text, categoryId }) {
   if (!text || !categoryId) return [];
 
@@ -241,7 +189,6 @@ export async function learnFromCorrection({ text, categoryId }) {
     (w) => w.length >= 3 && !STOP_WORDS.has(w) && !/^\d+$/.test(w)
   );
 
-  // Jika semua kata tersaring (misal kata pendek atau angka), coba ambil kata dengan panjang >= 2
   const wordsToLearn = candidateWords.length > 0
     ? candidateWords
     : rawWords.filter((w) => w.length >= 2 && !/^\d+$/.test(w));
@@ -267,11 +214,6 @@ export async function learnFromCorrection({ text, categoryId }) {
   return results;
 }
 
-/**
- * Mengambil daftar aturan kategori.
- * @param {{ categoryId?: number|null, limit?: number }} [options]
- * @returns {Promise<Array<object>>}
- */
 export async function getCategoryRules({ categoryId = null, limit = 100 } = {}) {
   const conditions = [];
   const params = [];
@@ -298,11 +240,6 @@ export async function getCategoryRules({ categoryId = null, limit = 100 } = {}) 
   return res.rows;
 }
 
-/**
- * Menghapus aturan kategori berdasarkan ID.
- * @param {number} id
- * @returns {Promise<object>}
- */
 export async function deleteCategoryRule(id) {
   const res = await pool.query('DELETE FROM category_rules WHERE id = $1 RETURNING *', [id]);
   if (res.rowCount === 0) {
@@ -311,12 +248,6 @@ export async function deleteCategoryRule(id) {
   return res.rows[0];
 }
 
-/**
- * Memperbarui aturan kategori (keyword atau category_id).
- * @param {number} id
- * @param {{ keyword?: string, categoryId?: number }} updates
- * @returns {Promise<object>}
- */
 export async function updateCategoryRule(id, updates = {}) {
   const sets = [];
   const values = [];

@@ -1,4 +1,3 @@
-/* Konfigurasi Tailwind CDN sesuai design-system.md §12.2 */
 window.tailwind = window.tailwind || {};
 window.tailwind.config = {
   theme: {

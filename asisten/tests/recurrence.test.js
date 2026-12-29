@@ -1,8 +1,3 @@
-/**
- * Test unit untuk utils/recurrence.js
- * Fase 4 – Checkpoint B
- */
-
 import { describe, it, expect } from 'vitest';
 import { parseRecurrence, expandOccurrences } from '../src/utils/recurrence.js';
 import { DateTime } from 'luxon';
@@ -24,11 +19,11 @@ describe('parseRecurrence', () => {
   });
 
   it('weekly:MON: mengembalikan Senin berikutnya', () => {
-    const base = '2026-12-01T09:00:00+07:00'; // Selasa
+    const base = '2026-12-01T09:00:00+07:00';
     const next = parseRecurrence('weekly:MON', base);
     expect(next).not.toBeNull();
     const nextDt = DateTime.fromISO(next.start).setZone(TZ);
-    expect(nextDt.weekday).toBe(1); // 1 = Senin
+    expect(nextDt.weekday).toBe(1);
   });
 
   it('monthly:15: mengembalikan tanggal 15 bulan berikutnya', () => {
@@ -36,7 +31,7 @@ describe('parseRecurrence', () => {
     const next = parseRecurrence('monthly:15', base);
     expect(next).not.toBeNull();
     const nextDt = DateTime.fromISO(next.start).setZone(TZ);
-    expect(nextDt.month).toBe(1); // Januari 2027
+    expect(nextDt.month).toBe(1);
     expect(nextDt.day).toBe(15);
   });
 
@@ -76,4 +71,3 @@ describe('expandOccurrences', () => {
     expect(occ.length).toBeLessThanOrEqual(32);
   });
 });
-

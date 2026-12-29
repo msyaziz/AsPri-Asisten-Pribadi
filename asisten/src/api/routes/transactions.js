@@ -11,7 +11,6 @@ import {
 
 const router = Router();
 
-// GET /api/transactions
 router.get('/', async (req, res) => {
   try {
     const result = await getTransactions(req.query);
@@ -24,7 +23,6 @@ router.get('/', async (req, res) => {
   }
 });
 
-// GET /api/transactions/:id
 router.get('/:id', async (req, res) => {
   const txId = parseInt(req.params.id, 10);
   if (isNaN(txId)) {
@@ -60,7 +58,6 @@ const createTransactionSchema = z.object({
   txDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD').optional(),
 });
 
-// POST /api/transactions
 router.post('/', async (req, res) => {
   const parsed = createTransactionSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -94,7 +91,6 @@ const updateTransactionSchema = z.object({
   note: z.string().nullable().optional(),
 });
 
-// PATCH /api/transactions/:id
 router.patch('/:id', async (req, res) => {
   const txId = parseInt(req.params.id, 10);
   if (isNaN(txId)) {
@@ -126,7 +122,6 @@ router.patch('/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/transactions/:id
 router.delete('/:id', async (req, res) => {
   const txId = parseInt(req.params.id, 10);
   if (isNaN(txId)) {
@@ -147,7 +142,6 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
-// POST /api/transactions/:id/restore
 router.post('/:id/restore', async (req, res) => {
   const txId = parseInt(req.params.id, 10);
   if (isNaN(txId)) {
@@ -169,4 +163,3 @@ router.post('/:id/restore', async (req, res) => {
 });
 
 export default router;
-

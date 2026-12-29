@@ -24,13 +24,6 @@ async function getPersonaPrompt() {
   return cachedPersona;
 }
 
-/**
- * Menghasilkan balasan chat santai AI dengan menyertakan konteks waktu dan 10 riwayat percakapan terakhir.
- * Spesifikasi: docs/01-fase1-bot-dasar.md bagian 8.11
- *
- * @param {string} userText
- * @returns {Promise<string>}
- */
 export async function replyChat(userText) {
   try {
     const persona = await getPersonaPrompt();
@@ -56,7 +49,6 @@ export async function replyChat(userText) {
       throw new Error('Respons AI kosong');
     }
 
-    // Simpan interaksi ke riwayat percakapan HANYA jika panggilan Groq berhasil
     await addChatMessage('user', userText);
     await addChatMessage('assistant', aiReply);
 

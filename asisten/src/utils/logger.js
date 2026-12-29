@@ -36,7 +36,4 @@ export const logger = pino({
   timestamp: pino.stdTimeFunctions.isoTime,
 });
 
-/**
- * Child logger khusus Baileys agar tidak membanjiri log (level: warn).
- */
 export const baileysLogger = logger.child({ module: 'baileys' }, { level: 'warn' });

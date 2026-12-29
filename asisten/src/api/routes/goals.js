@@ -1,8 +1,3 @@
-/**
- * REST API Routes — Target Tabungan (Checkpoint 6D).
- * Base: /api/goals (semua dilindungi requireAuth dari server.js)
- */
-
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -22,7 +17,6 @@ const contributionsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional().default(50),
 });
 
-/** GET /api/goals/contributions — riwayat setoran target tabungan */
 router.get('/contributions', async (req, res) => {
   const parsed = contributionsQuerySchema.safeParse(req.query);
   if (!parsed.success) {
@@ -46,7 +40,6 @@ router.get('/contributions', async (req, res) => {
   }
 });
 
-/** GET /api/goals — daftar goals dengan progress */
 router.get('/', async (req, res) => {
   try {
     const { status } = req.query;
@@ -57,7 +50,6 @@ router.get('/', async (req, res) => {
   }
 });
 
-/** POST /api/goals — buat goal baru */
 router.post('/', async (req, res) => {
   try {
     const { name, target_amount, deadline } = req.body;
@@ -70,7 +62,6 @@ router.post('/', async (req, res) => {
   }
 });
 
-/** GET /api/goals/:id — detail goal + progress */
 router.get('/:id', async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
@@ -90,7 +81,6 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-/** PATCH /api/goals/:id — update goal */
 router.patch('/:id', async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
@@ -101,7 +91,6 @@ router.patch('/:id', async (req, res) => {
   }
 });
 
-/** DELETE /api/goals/:id — soft delete */
 router.delete('/:id', async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
@@ -112,7 +101,6 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
-/** POST /api/goals/:id/contribute — kontribusi ke goal */
 router.post('/:id/contribute', async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
@@ -141,7 +129,6 @@ router.post('/:id/contribute', async (req, res) => {
   }
 });
 
-/** Serialisasi BigInt agar aman dikirim JSON */
 function serializeGoal(goal) {
   return {
     ...goal,

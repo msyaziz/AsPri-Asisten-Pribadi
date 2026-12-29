@@ -1,8 +1,3 @@
-/**
- * Service Pending Actions (Konfirmasi ya/tidak & Antrean Bot F3).
- * Sesuai prd.md §8.7, §9.3 dan fitur.md §4.6.
- */
-
 import { pool } from '../db/pool.js';
 import env from '../config/env.js';
 import { logger } from '../utils/logger.js';
@@ -32,17 +27,6 @@ async function resolveOwnerJid(client = pool) {
   return env.WHITELIST_JID || '';
 }
 
-/**
- * Membuat aksi pending baru yang menunggu konfirmasi pengguna.
- * @param {object} params
- * @param {string} params.type 'transaksi_besar' | 'uang_bulanan' | 'hapus_kantong' | 'struk' | 'pilih_kategori' | 'konfirmasi_aksi'
- * @param {object} params.payload Data yang akan dieksekusi jika dikonfirmasi 'ya'
- * @param {string} [params.waMessageId]
- * @param {string} [params.botReplyId]
- * @param {number} [params.timeoutMinutes=10] Waktu kedaluwarsa dalam menit (default 10)
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function createPendingAction(params, client = pool) {
   const {
     type,
@@ -72,12 +56,6 @@ export async function expirePendingActions(client = pool) {
   return res.rowCount;
 }
 
-/**
- * Mengambil aksi pending yang masih aktif (belum kedaluwarsa dan status waiting).
- * Secara otomatis memperbarui status aksi yang sudah kedaluwarsa menjadi 'expired'.
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object|null>}
- */
 export async function getActivePendingAction(client = pool) {
   await expirePendingActions(client);
 
@@ -90,9 +68,6 @@ export async function getActivePendingAction(client = pool) {
   return res.rows[0] || null;
 }
 
-/**
- * Menyelesaikan pending action secara sederhana (kompatibilitas lama).
- */
 export async function resolvePendingAction(id, resolution, client = pool) {
   const res = await client.query(
     `UPDATE pending_actions
@@ -107,10 +82,6 @@ export async function resolvePendingAction(id, resolution, client = pool) {
   return res.rows[0];
 }
 
-/**
- * Mengklaim baris pending_actions secara atomik (hanya jika waiting & belum kedaluwarsa).
- * Membedakan NOT_FOUND, PENDING_NOT_WAITING, dan PENDING_EXPIRED.
- */
 async function claimPendingRow(client, id, targetStatus) {
   const claimRes = await client.query(
     `UPDATE pending_actions
@@ -137,7 +108,7 @@ async function claimPendingRow(client, id, targetStatus) {
 
   const existing = checkRes.rows[0];
   if (existing.status === 'expired' || (existing.status === 'waiting' && existing.is_expired)) {
-    // Tandai expired di luar transaksi rollback caller agar status tersimpan
+
     await pool
       .query(`UPDATE pending_actions SET status = 'expired' WHERE id = $1 AND status = 'waiting'`, [
         id,
@@ -157,14 +128,6 @@ async function claimPendingRow(client, id, targetStatus) {
   );
 }
 
-/**
- * Peta handler per tipe pending_actions (F3).
- * @param {object} row
- * @param {object} payload
- * @param {object} input
- * @param {object} opts
- * @param {import('pg').PoolClient} client
- */
 async function executePendingHandler(row, payload, input, opts, client) {
   const { executeTool } = await import('../tools/index.js');
   const waMessageId = opts.waMessageId || row.wa_message_id || null;
@@ -345,14 +308,6 @@ async function executePendingHandler(row, payload, input, opts, client) {
   return handler();
 }
 
-/**
- * Mengonfirmasi pending action secara atomik dalam satu transaksi database (F3).
- * Dipakai bersama oleh Dashboard API dan WhatsApp Router.
- *
- * @param {number|bigint} id
- * @param {object} [input={}] Misal `{ choice: 3 }` untuk `pilih_kategori`
- * @param {object} [opts={}] `{ source: 'dashboard'|'wa', waMessageId }`
- */
 export async function confirm(id, input = {}, opts = {}) {
   const source = opts.source || 'dashboard';
   const client = await pool.connect();
@@ -375,12 +330,10 @@ export async function confirm(id, input = {}, opts = {}) {
     client.release();
   }
 
-  // Tugas non-transaksional setelah COMMIT
   if (outcome.postCommitLearn) {
     await learnFromCorrection(outcome.postCommitLearn).catch(() => {});
   }
 
-  // [P3] Bila dikonfirmasi lewat dashboard, kirim pesan singkat ke WA pemilik agar tidak balas "ya" lagi
   if (source === 'dashboard') {
     try {
       if (getSocket()) {
@@ -408,13 +361,6 @@ export async function confirm(id, input = {}, opts = {}) {
   };
 }
 
-/**
- * Menolak pending action secara atomik dalam satu transaksi database (F3).
- * Dipakai bersama oleh Dashboard API dan WhatsApp Router.
- *
- * @param {number|bigint} id
- * @param {object} [opts={}] `{ source: 'dashboard'|'wa' }`
- */
 export async function reject(id, opts = {}) {
   const client = await pool.connect();
   let claimedRow = null;

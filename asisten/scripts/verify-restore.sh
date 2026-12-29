@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# Skrip Verifikasi Restore Database (Fase 7 - Checkpoint 7A)
-# Sesuai 07-fase7-hardening-ops.md.
-#
-# Membandingkan jumlah baris dan saldo antara database sumber dan database hasil restore.
-# Penggunaan:
-#   ./scripts/verify-restore.sh [source_db] [restored_db]
-# ==============================================================================
 
 set -euo pipefail
 

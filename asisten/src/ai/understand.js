@@ -1,9 +1,3 @@
-/**
- * Modul Pemahaman Pesan (Understand Agent).
- * Mengubah pesan teks santai pengguna menjadi JSON intent + actions yang tervalidasi Zod.
- * Sesuai prd.md §12.1-12.6 dan 02-fase2-keuangan-inti.md.
- */
-
 import { pool } from '../db/pool.js';
 import { chatCompletion } from './groq.js';
 import { UnderstandSchema } from './schemas.js';
@@ -13,11 +7,6 @@ import { findCategoryByRule } from '../services/categories.js';
 import { extractRupiah } from '../utils/rupiah.js';
 import { logger } from '../utils/logger.js';
 
-/**
- * Cek pencocokan kata kunci aturan kategori (category_rules).
- * @param {string} text
- * @returns {Promise<{ categoryName: string, pocketName: string|null }|null>}
- */
 export async function matchCategoryRule(text) {
   const match = await findCategoryByRule(text);
   if (!match) return null;
@@ -27,18 +16,12 @@ export async function matchCategoryRule(text) {
   };
 }
 
-/**
- * Mengubah pesan pengguna menjadi objek intent + actions yang tervalidasi.
- * @param {string} message Pesan pengguna
- * @returns {Promise<import('zod').infer<typeof UnderstandSchema>>}
- */
 export async function understandMessage(message) {
   const dt = nowWib();
   const dayName = getWibDayOfWeek(dt);
   const nowWibStr = dt.toFormat('yyyy-MM-dd HH:mm:ss');
   const todayDateStr = dt.toFormat('yyyy-MM-dd');
 
-  // Fast-Path: Sapaan, Chat biasa & Anti-Injection
   const trimmedLower = message.trim().toLowerCase();
   if (
     trimmedLower === 'halo kamu siapa?' ||
@@ -90,7 +73,6 @@ export async function understandMessage(message) {
     };
   }
 
-  // Fast-Path: Tanya Data Deterministik (Saldo, Riwayat, Laporan)
   if (
     trimmedLower === 'total uang saya berapa?' ||
     trimmedLower === 'total uang saya berapa' ||
@@ -220,7 +202,6 @@ export async function understandMessage(message) {
     };
   }
 
-  // Fast-Path: Tagihan Berulang (Fase 6C & prd.md §8.12)
   if (
     trimmedLower === 'daftar tagihan' ||
     trimmedLower === 'cek tagihan' ||
@@ -240,7 +221,6 @@ export async function understandMessage(message) {
     };
   }
 
-  // Fast-Path: Alokasi Persentase Kantong ("bagi 50% kebutuhan, 20% tabungan, 30% hiburan")
   const allocMatch = message.trim().match(/^(?:bagi|alokasi(?:kan)?)\s+((?:\d{1,3}%\s*[a-zA-Z0-9_\s]+(?:,\s*|\s+dan\s+)?)+)$/i);
   if (allocMatch) {
     const parts = allocMatch[1].match(/\b(\d{1,3})%\s*([a-zA-Z0-9_]+)\b/gi);
@@ -266,7 +246,6 @@ export async function understandMessage(message) {
     }
   }
 
-  // Fast-Path: Transfer Antar Kantong ("pindah 100rb dari hiburan ke kebutuhan")
   const transferMatch = message.trim().match(/^(?:pindah(?:kan)?|transfer)\s+(.+?)\s+dari\s+([a-zA-Z0-9_]+)\s+ke\s+([a-zA-Z0-9_]+)$/i);
   if (transferMatch) {
     const amountPart = transferMatch[1].trim();
@@ -319,7 +298,6 @@ export async function understandMessage(message) {
     }
   }
 
-  // Fast-Path: Hutang / Piutang (Fase 6 & prd.md §8.12)
   if (
     trimmedLower === 'daftar hutang' ||
     trimmedLower === 'daftar piutang' ||
@@ -343,7 +321,6 @@ export async function understandMessage(message) {
     };
   }
 
-  // "budi sudah bayar 100rb" / "budi bayar hutang 100rb" / "bayar hutang ke budi 100rb"
   const payDebtMatch =
     message.trim().match(/^([a-zA-Z0-9_\s]+?)\s+(?:sudah\s+)?bayar(?:\s+hutang)?\s+(.+)$/i) ||
     message.trim().match(/^bayar\s+hutang(?:\s+ke)?\s+([a-zA-Z0-9_\s]+?)\s+(.+)$/i);
@@ -369,8 +346,6 @@ export async function understandMessage(message) {
     }
   }
 
-  // "budi pinjam 200rb" -> piutang (orang lain meminjam ke saya)
-  // "pinjam budi 200rb" / "hutang ke budi 200rb" -> hutang (saya meminjam ke orang lain)
   const addDebtMatch =
     message.trim().match(/^(?:hutang|pinjam)(?:\s+ke)?\s+([a-zA-Z0-9_\s]+?)\s+(.+)$/i);
   if (addDebtMatch) {
@@ -422,8 +397,6 @@ export async function understandMessage(message) {
     }
   }
 
-  // Fast-Path: Target Tabungan (Fase 6D)
-  // "buat target tabungan HP 5 juta"
   const addGoalMatch = message.trim().match(
     /^(?:buat|tambah|daftar(?:kan)?)\s+target\s+(?:tabungan\s+)?(.+?)\s+([\d.,]+\s*(?:juta|jt|ribu|rb|k)?(?:\s*rupiah)?)$/i
   );
@@ -441,7 +414,6 @@ export async function understandMessage(message) {
     }
   }
 
-  // "setor 500rb ke target HP" / "kontribusi 200rb ke tabungan HP"
   const contributeGoalMatch = message.trim().match(
     /^(?:setor|kontribusi|tabung|simpan)\s+(.+?)\s+ke\s+(?:target|tabungan)(?:\s+(.+?))?$/i
   );
@@ -461,7 +433,6 @@ export async function understandMessage(message) {
     }
   }
 
-  // "progres target HP" / "cek target tabungan" / "status tabungan"
   const goalProgressMatch = message.trim().match(
     /^(?:progres|progress|cek|status|lihat)\s+(?:target|tabungan)(?:\s+(.+))?$/i
   );
@@ -476,7 +447,6 @@ export async function understandMessage(message) {
     };
   }
 
-  // Fast-Path: Agenda & Catatan (Fase 4 & prd.md §8.11)
   const noteMatch = message.trim().match(/^(?:catat(?::|\s+)|note(?::|\s+)|simpan catatan(?::|\s+))(.+)$/i);
   if (noteMatch) {
     const content = noteMatch[1].trim();
@@ -644,7 +614,6 @@ export async function understandMessage(message) {
     }
   }
 
-  // 1. Ambil daftar kantong dan kategori aktif dari database
   const pocketsRes = await pool.query(
     'SELECT name FROM pockets WHERE is_active = TRUE ORDER BY sort_order, id'
   );
@@ -661,14 +630,12 @@ export async function understandMessage(message) {
     .map((r) => `${r.name} (${r.type}${r.pocket_name ? ', default: ' + r.pocket_name : ''})`)
     .join(', ');
 
-  // 2. Ambil riwayat chat terbaru (maks 10 pesan)
   const history = await getRecentHistory(10);
   const historyStr =
     history.length > 0
       ? history.map((h) => `${h.role === 'user' ? 'User' : 'AsPri'}: ${h.content}`).join('\n')
       : '(Belum ada obrolan sebelumnya)';
 
-  // 3. Bangun system prompt sesuai prd.md §12.6
   const systemPrompt = `Kamu adalah modul pemahaman untuk asisten pribadi berbahasa Indonesia.
 Tugasmu HANYA mengubah pesan pengguna menjadi JSON sesuai skema. Jangan berbicara.
 
@@ -768,7 +735,6 @@ ATURAN TARGET TABUNGAN (Fase 6D):
     { role: 'user', content: message },
   ];
 
-  // 4. Panggil AI dengan JSON mode
   let rawJson = '';
   try {
     rawJson = await chatCompletion({
@@ -786,7 +752,6 @@ ATURAN TARGET TABUNGAN (Fase 6D):
       return validated.data;
     }
 
-    // Jika gagal validasi Zod, coba retry 1x dengan memberi tahu error-nya
     logger.warn({ error: validated.error.message }, 'Skema Understand tidak cocok, mencoba retry 1x...');
     const retryMessages = [
       ...messages,
@@ -815,7 +780,6 @@ ATURAN TARGET TABUNGAN (Fase 6D):
     logger.error({ err: err.message }, 'Gagal memproses understand via Groq AI');
   }
 
-  // Fallback aman jika gagal
   return {
     intent: 'klarifikasi',
     confidence: 0.3,

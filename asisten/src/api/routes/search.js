@@ -1,8 +1,3 @@
-/**
- * Endpoint Pencarian Global (F9 & Checkpoint 6F).
- * Validasi Zod + escaping ILIKE + rate limit 30 req/menit.
- */
-
 import { Router } from 'express';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
@@ -39,7 +34,6 @@ const searchQuerySchema = z.object({
     .default(5),
 });
 
-// GET /api/search?q=kopi&limit=5
 router.get('/', searchLimiter, async (req, res) => {
   const parsed = searchQuerySchema.safeParse(req.query);
   if (!parsed.success) {

@@ -1,4 +1,3 @@
--- 0001_fondasi.sql : tabel dasar Fase 1
 CREATE TABLE settings (
   key         TEXT PRIMARY KEY,
   value       JSONB NOT NULL,

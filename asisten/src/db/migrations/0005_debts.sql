@@ -1,6 +1,3 @@
--- 0005_debts.sql
--- Sesuai prd.md §9.3 & §8.12
-
 CREATE TABLE IF NOT EXISTS debts (
   id             BIGSERIAL PRIMARY KEY,
   person         TEXT NOT NULL,

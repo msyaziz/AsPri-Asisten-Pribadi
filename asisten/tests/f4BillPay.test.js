@@ -84,7 +84,6 @@ describe('Urutan 5 (F4) — Tagihan: Catat Bayar', () => {
     const billId = billRes.rows[0].id;
     createdBillIds.push(billId);
 
-    // Bayar pertama
     const pay1 = await fetch(`${baseUrl}/api/bills/${billId}/pay`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: authCookie },
@@ -97,7 +96,6 @@ describe('Urutan 5 (F4) — Tagihan: Catat Bayar', () => {
     expect(pay1Body.data.period_id).toBe(curPeriod.id);
     createdTxIds.push(pay1Body.data.transaction_id);
 
-    // Cek GET /api/bills memperlihatkan paid_this_period = true
     const listRes = await fetch(`${baseUrl}/api/bills?q=TEST_F4_Wifi`, {
       headers: { Cookie: authCookie },
     });
@@ -106,7 +104,6 @@ describe('Urutan 5 (F4) — Tagihan: Catat Bayar', () => {
     expect(item.paid_this_period).toBe(true);
     expect(Number(item.paid_transaction_id)).toBe(Number(pay1Body.data.transaction_id));
 
-    // Bayar lagi di bulan sama -> 409 ALREADY_PAID
     const pay2 = await fetch(`${baseUrl}/api/bills/${billId}/pay`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: authCookie },
@@ -121,7 +118,6 @@ describe('Urutan 5 (F4) — Tagihan: Catat Bayar', () => {
     );
     expect(countRes.rows[0].cnt).toBe(1);
 
-    // Soft delete transaksi -> status kembali false dan bisa dibayar lagi
     await pool.query('UPDATE transactions SET deleted_at = now() WHERE id = $1', [
       pay1Body.data.transaction_id,
     ]);

@@ -1,4 +1,3 @@
-/* Design System Asisten Pribadi (desktop) — token & aturan dari design-system.md */
 :root {
   --color-primary-dark: #145343;
   --color-primary: #1D7A62;
@@ -44,7 +43,6 @@
   --font-sans: 'Plus Jakarta Sans', 'DM Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-/* Lenis core CSS (minimal resmi untuk smooth scroll global) */
 html.lenis,
 html.lenis body {
   height: auto;
@@ -83,7 +81,6 @@ td {
   font-variant-numeric: tabular-nums;
 }
 
-/* Focus keyboard (design-system §6.5) */
 :focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
@@ -95,16 +92,14 @@ button:disabled,
   cursor: not-allowed;
 }
 
-/* ========== Kerangka Shell Desktop (1440px acuan) ========== */
 .shell-wrapper {
   position: relative;
   min-height: 100vh;
-  max-width: 1440px;
+  max-width: 1600px;
   margin: 0 auto;
   padding: 16px 24px 24px;
 }
 
-/* Pada layar > 1440px, rail tetap di x=24 relatif ke shell wrapper agar presisi */
 .shell-topbar {
   position: relative;
   display: flex;
@@ -306,7 +301,6 @@ button:disabled,
   background: var(--accent-amber);
 }
 
-/* Submenu & Panel Aksi (satu-satunya elevasi mikro) */
 .shell-dropdown {
   position: fixed;
   width: 248px;
@@ -371,10 +365,9 @@ button:disabled,
   color: var(--color-primary);
 }
 
-/* Rail kiri fixed (design-system §5.3 & §5.4) */
 .shell-rail {
   position: fixed;
-  left: max(24px, calc((100vw - 1440px) / 2 + 24px));
+  left: max(24px, calc((100vw - 1600px) / 2 + 24px));
   width: var(--rail-w);
   padding: 8px;
   display: flex;
@@ -445,7 +438,7 @@ button:disabled,
 .shell-rail-compact-btn {
   display: none;
   position: fixed;
-  left: max(24px, calc((100vw - 1440px) / 2 + 24px));
+  left: max(24px, calc((100vw - 1600px) / 2 + 24px));
   top: 468px;
   width: 56px;
   height: 56px;
@@ -466,11 +459,10 @@ button:disabled,
 }
 
 .shell-actions-panel {
-  left: max(88px, calc((100vw - 1440px) / 2 + 88px));
+  left: max(88px, calc((100vw - 1600px) / 2 + 88px));
   top: 468px;
 }
 
-/* Layar pendek < 820px: grup 2 diringkas jadi 1 tombol "+" (design-system §5.4) */
 @media (max-height: 819px) {
   .shell-rail-actions {
     display: none;
@@ -480,7 +472,6 @@ button:disabled,
   }
 }
 
-/* Layar sangat pendek < 676px: cegah tombol ringkas berimpit dengan grup 3 */
 @media (max-height: 675px) {
   .shell-rail-nav {
     top: 100px;
@@ -495,15 +486,13 @@ button:disabled,
   }
 }
 
-/* Konten utama: x=104..1416 (lebar 1312px pada layar 1440px) */
 .shell-main {
-  margin-left: 80px; /* wrapper padding-left 24 + 80 = 104 */
-  padding-top: 32px; /* topbar bottom 80 + 32 = 112 */
+  margin-left: 80px;
+  padding-top: 32px;
   min-width: 0;
   view-transition-name: page;
 }
 
-/* Mode Login (tanpa kerangka) */
 body.is-login .shell-topbar,
 body.is-login .shell-rail,
 body.is-login .shell-rail-compact-btn {
@@ -514,7 +503,6 @@ body.is-login .shell-main {
   padding-top: 0;
 }
 
-/* View Transitions API (rules.md §3.1): hanya <main id="view"> yang bertransisi */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
@@ -549,7 +537,6 @@ body.is-login .shell-main {
   }
 }
 
-/* ========== Komponen Baku (design-system §6) ========== */
 .card {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -778,7 +765,6 @@ body.is-login .shell-main {
   color: var(--text-secondary);
 }
 
-/* Toast (design-system §6.5) */
 .toast-container {
   position: fixed;
   top: 16px;
@@ -818,7 +804,6 @@ body.is-login .shell-main {
   line-height: 1;
 }
 
-/* Banner info & error */
 .banner-info {
   display: flex;
   align-items: center;
@@ -845,13 +830,11 @@ body.is-login .shell-main {
   margin-bottom: 20px;
 }
 
-/* Skeleton statis (tanpa shimmer, design-system §6.5) */
 .skel {
   background: var(--bg-canvas);
   border-radius: var(--r-micro);
 }
 
-/* ========== Tata Letak Halaman Dashboard (01-dashboard.desktop.svg) ========== */
 .dash-header {
   display: flex;
   align-items: flex-start;
@@ -889,7 +872,6 @@ body.is-login .shell-main {
   flex-shrink: 0;
 }
 
-/* Grid utama: kolom kiri-tengah (920) + kolom kanan (368) */
 .dash-main-grid {
   display: grid;
   grid-template-columns: minmax(0, 920fr) minmax(0, 368fr);
@@ -931,7 +913,6 @@ body.is-login .shell-main {
   margin-top: 24px;
 }
 
-/* Z1: Total Uang */
 .z1-card {
   height: 256px;
   padding: 16px 12px 12px;
@@ -945,7 +926,7 @@ body.is-login .shell-main {
 .z1-hero {
   height: 176px;
   padding: 16px;
-  border-radius: var(--r-control); /* konsentris: 20 - 12 = 8 */
+  border-radius: var(--r-control);
   background: linear-gradient(135deg, #145343 0%, #1D7A62 55%, #27A583 100%);
   color: #FFFFFF;
   display: flex;
@@ -988,7 +969,6 @@ body.is-login .shell-main {
   margin-top: 2px;
 }
 
-/* Z2: Stat pengeluaran minggu ini */
 .z2-card {
   height: 96px;
   display: flex;
@@ -1024,7 +1004,6 @@ body.is-login .shell-main {
   white-space: nowrap;
 }
 
-/* Z3: Bar Chart Pengeluaran per Bulan */
 .z3-card {
   height: 376px;
   display: flex;
@@ -1076,7 +1055,6 @@ body.is-login .shell-main {
   transform: translateX(-50%) rotate(45deg);
 }
 
-/* Z4: Tren Saldo Total */
 .z4-card {
   height: 304px;
   padding: 16px 0 20px;
@@ -1120,7 +1098,6 @@ body.is-login .shell-main {
   margin-top: 12px;
 }
 
-/* Z5: Transaksi Terbaru */
 .z5-card {
   min-height: 320px;
   display: flex;
@@ -1189,7 +1166,6 @@ body.is-login .shell-main {
   color: var(--text-secondary);
 }
 
-/* Z6: Daftar Kantong */
 .z6-card {
   height: 392px;
   display: flex;
@@ -1256,7 +1232,6 @@ body.is-login .shell-main {
   background: var(--accent-coral);
 }
 
-/* X1: Kalender Mini */
 .x1-cal-card {
   min-height: 336px;
   display: flex;
@@ -1325,7 +1300,6 @@ body.is-login .shell-main {
   border-radius: 50%;
 }
 
-/* X1: Agenda Hari Ini */
 .x1-agenda-card {
   min-height: 336px;
   display: flex;
@@ -1396,7 +1370,6 @@ body.is-login .shell-main {
   opacity: 0.4;
 }
 
-/* Empty state (design-system §6.5) */
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -1428,7 +1401,6 @@ body.is-login .shell-main {
   max-width: 280px;
 }
 
-/* Adaptasi lebar laptop menengah (< 1280px) tanpa merusak acuan 1440px */
 @media (max-width: 1279px) {
   .dash-main-grid,
   .dash-bottom-grid {
@@ -1447,7 +1419,6 @@ body.is-login .shell-main {
   }
 }
 
-/* ========== Halaman Login (14-login.desktop.svg) ========== */
 body.is-login .shell-wrapper {
   padding: 24px;
   display: flex;
@@ -1703,7 +1674,6 @@ body.is-login .shell-wrapper {
   text-align: center;
 }
 
-/* ========== Modal & Konfirmasi Hapus (design-system §6.5) ========== */
 .btn-coral {
   background: var(--accent-coral);
   color: #FFFFFF;
@@ -1835,7 +1805,6 @@ body.is-login .shell-wrapper {
   background: var(--bg-canvas);
 }
 
-/* ========== Halaman Transaksi (02-transaksi.desktop.svg) ========== */
 .txp-stats-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2059,7 +2028,6 @@ body.is-login .shell-wrapper {
   }
 }
 
-/* ========== Halaman Kantong (03-kantong.desktop.svg) ========== */
 .pkt-stats-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2495,7 +2463,6 @@ body.is-login .shell-wrapper {
   }
 }
 
-/* ========== Halaman Kategori (04-kategori.desktop.svg) ========== */
 .cat-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2651,7 +2618,6 @@ body.is-login .shell-wrapper {
   }
 }
 
-/* ========== Halaman Hutang & Piutang (05-hutang-piutang.desktop.svg) ========== */
 .segmented-surface {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -2817,7 +2783,6 @@ body.is-login .shell-wrapper {
   }
 }
 
-/* ========== Halaman Tagihan (06-tagihan.desktop.svg) ========== */
 .bil-stats-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2971,7 +2936,6 @@ body.is-login .shell-wrapper {
   }
 }
 
-/* ========== Halaman Target Tabungan (07-target-tabungan.desktop.svg) ========== */
 .tgt-stats-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -3176,7 +3140,6 @@ body.is-login .shell-wrapper {
   }
 }
 
-/* ========== Halaman Kalender (08-kalender.desktop.svg) ========== */
 .cal-layout {
   display: grid;
   grid-template-columns: minmax(0, 920fr) minmax(0, 368fr);
@@ -3438,7 +3401,6 @@ body.is-login .shell-wrapper {
   }
 }
 
-/* ========== Halaman Catatan (09-catatan.desktop.svg) ========== */
 .not-search-wrap {
   position: relative;
   width: 288px;
@@ -3581,9 +3543,6 @@ body.is-login .shell-wrapper {
   }
 }
 
-/* ============================================================================
- * Halaman Laporan (#/laporan) — mengikuti 10-laporan.desktop.svg
- * ========================================================================= */
 .lap-header {
   display: flex;
   align-items: flex-end;
@@ -3706,7 +3665,6 @@ body.is-login .shell-wrapper {
   background: var(--bg-canvas);
 }
 
-/* Zona KPI: 4 kolom */
 .lap-kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -3794,7 +3752,6 @@ body.is-login .shell-wrapper {
   color: var(--text-secondary);
 }
 
-/* Grid utama 920 : 368 */
 .lap-row-grid {
   display: grid;
   grid-template-columns: minmax(0, 920fr) minmax(0, 368fr);
@@ -3873,7 +3830,6 @@ body.is-login .shell-wrapper {
   color: var(--text-secondary);
 }
 
-/* Donut kategori */
 .lap-icon-link {
   display: inline-flex;
   align-items: center;
@@ -3963,7 +3919,6 @@ body.is-login .shell-wrapper {
   white-space: nowrap;
 }
 
-/* Tabel rincian kategori */
 .lap-table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -4055,7 +4010,6 @@ body.is-login .shell-wrapper {
   font-variant-numeric: tabular-nums;
 }
 
-/* Kartu Laporan Bulanan */
 .lap-status-pill {
   display: inline-flex;
   align-items: center;
@@ -4135,9 +4089,6 @@ body.is-login .shell-wrapper {
   }
 }
 
-/* ============================================================================
- * Halaman Status Bot (#/bot) — mengikuti 11-status-bot.desktop.svg
- * ========================================================================= */
 .bot-header {
   display: flex;
   align-items: flex-end;
@@ -4227,7 +4178,6 @@ body.is-login .shell-wrapper {
   color: var(--text-secondary);
 }
 
-/* Status dot (satu-satunya dot di halaman Status Bot) */
 .bot-status-row {
   display: flex;
   align-items: center;
@@ -4279,7 +4229,6 @@ body.is-login .shell-wrapper {
   word-break: break-word;
 }
 
-/* Kartu Pairing QR */
 .bot-qr-layout {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
@@ -4390,7 +4339,6 @@ body.is-login .shell-wrapper {
   cursor: not-allowed;
 }
 
-/* Badge antrean & ZDR */
 .bot-pill-tag {
   display: inline-flex;
   align-items: center;
@@ -4409,7 +4357,6 @@ body.is-login .shell-wrapper {
   color: var(--text-secondary);
 }
 
-/* Antrean konfirmasi (pending_actions) */
 .bot-pending-list {
   display: flex;
   flex-direction: column;
@@ -4518,7 +4465,6 @@ body.is-login .shell-wrapper {
   background: var(--bg-canvas);
 }
 
-/* Kartu Kesehatan Sistem (4 kolom) */
 .bot-health-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -4591,9 +4537,6 @@ body.is-login .shell-wrapper {
   }
 }
 
-/* ============================================================================
- * Halaman Log Aksi (#/log) — mengikuti 12-log-aksi.desktop.svg
- * ========================================================================= */
 .log-header {
   display: flex;
   align-items: flex-end;
@@ -4881,7 +4824,6 @@ body.is-login .shell-wrapper {
   cursor: not-allowed;
 }
 
-/* Tab Pemakaian AI (F11) */
 .log-ai-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -4994,9 +4936,6 @@ body.is-login .shell-wrapper {
   }
 }
 
-/* ============================================================================
- * Halaman Pengaturan (#/pengaturan) — mengikuti 13-pengaturan.desktop.svg
- * ========================================================================= */
 .set-header {
   display: flex;
   align-items: flex-end;

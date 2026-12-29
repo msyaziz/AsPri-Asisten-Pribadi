@@ -1,10 +1,3 @@
-/**
- * Halaman Hutang & Piutang (#/hutang) — mengikuti 05-hutang-piutang.desktop.svg, design-system.md, dan rules.md.
- * - Default affectBalance = false sesuai 00-konteks-aplikasi.md §14 #4.
- * - AutoAnimate dipasang lazy pada tbody (rules.md §3.3, limit <= 50).
- * - Tanpa innerHTML dengan data pengguna.
- */
-
 import { api } from '../api.js';
 import { showToast } from '../state.js';
 import { el, icon, iconChip } from '../utils/dom.js';
@@ -75,7 +68,7 @@ export async function mount(container) {
   const todayStr = getWibToday();
   let aborted = false;
   let activeAbort = null;
-  let directionFilter = 'all'; // 'all' | 'hutang' | 'piutang'
+  let directionFilter = 'all';
   let animCtl = null;
   let currentTbody = null;
 

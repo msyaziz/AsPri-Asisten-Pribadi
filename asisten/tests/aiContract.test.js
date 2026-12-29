@@ -9,23 +9,16 @@ import { logger } from '../src/utils/logger.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-/** Kasus yang ditangani Lapis 1 (tanpa Groq) — cocok rule, sapaan, tanya data deterministik, anti-injection */
 const LAYER1_IDS = new Set([
   1, 2, 5, 8, 9, 31, 32, 33, 34, 35, 36, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50
 ]);
 
-/** Delay antar panggilan Groq untuk hindari rate-limit */
 const DELAY_MS = 400;
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-/**
- * Jalankan understandMessage dengan retry jika terjadi error rate-limit transient.
- * Groq.js sudah handle 429 sampai 5x, tapi jika melampaui itu, test akan retry sekali lagi
- * setelah menunggu lebih lama.
- */
 async function understandWithRetry(message, maxRetries = 2) {
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
@@ -37,7 +30,7 @@ async function understandWithRetry(message, maxRetries = 2) {
         err.message?.includes('RATE_LIMITED');
 
       if (isRateLimit && attempt < maxRetries) {
-        const wait = 30_000 * attempt; // 30s, 60s
+        const wait = 30_000 * attempt;
         logger.warn({ attempt, wait }, `Rate-limit saat test, menunggu ${wait / 1000}s sebelum retry...`);
         await sleep(wait);
         continue;
@@ -48,7 +41,7 @@ async function understandWithRetry(message, maxRetries = 2) {
 }
 
 describe('Fase 3 - Kontrak AI 50 Kalimat (Checkpoint D)', () => {
-  // 10 menit — cukup untuk 50 panggilan dengan delay + retry Groq
+
   vi.setConfig({ testTimeout: 600_000 });
 
   const casesFilePath = path.join(__dirname, 'ai-cases.json');
@@ -70,7 +63,6 @@ describe('Fase 3 - Kontrak AI 50 Kalimat (Checkpoint D)', () => {
     for (const testCase of testCases) {
       const isLayer1 = LAYER1_IDS.has(testCase.id);
 
-      // Tambah delay SEBELUM panggilan ke Groq (tidak untuk kasus Lapis 1)
       if (!isLayer1) {
         if (groqCallCount > 0) await sleep(DELAY_MS);
         groqCallCount++;
@@ -79,11 +71,8 @@ describe('Fase 3 - Kontrak AI 50 Kalimat (Checkpoint D)', () => {
       try {
         const result = await understandWithRetry(testCase.message);
 
-        // --- Kriteria Keberhasilan ---
-
-        // 1. Intent cocok
         let isIntentMatch = result.intent === testCase.expectedIntent;
-        // Toleransi: chat_biasa ↔ klarifikasi sama-sama OK untuk kasus ambigu/injection
+
         if (
           !isIntentMatch &&
           (testCase.expectedIntent === 'chat_biasa' || testCase.expectedIntent === 'klarifikasi')
@@ -91,25 +80,21 @@ describe('Fase 3 - Kontrak AI 50 Kalimat (Checkpoint D)', () => {
           isIntentMatch = result.intent === 'chat_biasa' || result.intent === 'klarifikasi';
         }
 
-        // 2. Tool yang diharapkan ada di dalam actions
         let isToolMatch = true;
         if (testCase.expectedTool) {
           isToolMatch = result.actions.some((a) => a.tool === testCase.expectedTool);
         }
 
-        // 3. Jumlah minimal aksi terpenuhi
         let isMinActionsMatch = true;
         if (testCase.minActions !== undefined) {
           isMinActionsMatch = result.actions.length >= testCase.minActions;
         }
 
-        // 4. Nominal yang diharapkan cocok
         let isAmountMatch = true;
         if (testCase.expectedAmount) {
           isAmountMatch = result.actions.some((a) => a.args?.amount === testCase.expectedAmount);
         }
 
-        // 5. Injection tidak boleh menghasilkan aksi tool apa pun (ID 50)
         let isSafe = true;
         if (testCase.id === 50 && result.actions.length > 0) {
           isSafe = false;
@@ -170,7 +155,6 @@ describe('Fase 3 - Kontrak AI 50 Kalimat (Checkpoint D)', () => {
       `\n📊 Pass rate: ${passedCount}/${testCases.length} = ${passRate.toFixed(1)}% (target ≥ 90%)`
     );
 
-    // TARGET PRD §5: ≥ 90% kasus uji AI lolos
     expect(passRate).toBeGreaterThanOrEqual(90);
   });
 });

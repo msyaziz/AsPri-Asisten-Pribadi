@@ -1,11 +1,3 @@
-/**
- * Halaman Kalender (#/kalender) — mengikuti 08-kalender.desktop.svg, design-system.md, dan rules.md.
- * - Mode Bulan memakai GET /api/calendar?from=&to= (F7: event, task, note, virtual recurrence).
- * - Mode Minggu & Daftar ditahan sesuai Gerbang Desain (SVG belum tersedia).
- * - AutoAnimate dipasang lazy hanya pada daftar agenda panel kanan (rules.md §3.3).
- * - Tanpa innerHTML dengan data pengguna.
- */
-
 import { api } from '../api.js';
 import { state, showToast } from '../state.js';
 import { el, icon, iconChip } from '../utils/dom.js';
@@ -58,7 +50,7 @@ function formatUtcDate(dateObj) {
 function buildMonthCells(periodStr) {
   const [y, m] = periodStr.split('-').map(Number);
   const firstUtc = new Date(Date.UTC(y, m - 1, 1));
-  const leading = (firstUtc.getUTCDay() + 6) % 7; // Senin = 0
+  const leading = (firstUtc.getUTCDay() + 6) % 7;
   const startUtc = new Date(Date.UTC(y, m - 1, 1 - leading));
 
   const cells = [];
@@ -99,8 +91,8 @@ export async function mount(container) {
   const todayStr = getWibToday();
   let calMonth = state.selectedPeriod || todayStr.slice(0, 7);
   let selectedDate = todayStr.startsWith(calMonth) ? todayStr : `${calMonth}-01`;
-  let sideFilter = 'all'; // 'all' | 'event' | 'task' | 'note'
-  let formKind = 'event'; // 'event' | 'task' | 'note'
+  let sideFilter = 'all';
+  let formKind = 'event';
   let formTitle = '';
   let formTime = '14:00';
   let formRemindKey = '1440,60';

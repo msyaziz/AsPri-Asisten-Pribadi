@@ -1,9 +1,3 @@
-/**
- * Halaman Dashboard (#/) — mengikuti 01-dashboard.desktop.svg, design-system.md, dan rules.md.
- * Tidak menggunakan AutoAnimate (rules.md §3.3: tabel 4 baris statis).
- * Seluruh teks dinamis dimasukkan lewat textContent (anti-XSS).
- */
-
 import { api } from '../api.js';
 import { state, showToast } from '../state.js';
 import { el, icon, iconChip } from '../utils/dom.js';
@@ -52,10 +46,6 @@ function formatAgendaTime(item) {
   return start || '-';
 }
 
-/**
- * Buat CanvasPattern arsir diagonal 45° persis dari <defs> 01-dashboard.desktop.svg.
- * Isi opak agar batang dengan sudut atas R6 dan dasar rata tidak terlihat berlapis.
- */
 function createHatchPattern(ctx, bgColor, stripeColor) {
   const size = 12;
   const tile = document.createElement('canvas');
@@ -144,7 +134,7 @@ export async function mount(container) {
   let calMonth = initialPeriod;
   let selectedDate = todayStr;
   let agendaFilter = 'all';
-  let barMode = 'monthly'; // 'monthly' | 'yearly'
+  let barMode = 'monthly';
   let aborted = false;
   let activeAbort = null;
   let barChart = null;
@@ -905,10 +895,9 @@ export async function mount(container) {
 
   function renderMiniCalendar() {
     const { year, month, lastDay } = getMonthBounds(calMonth);
-    const firstJsDay = new Date(Date.UTC(year, month - 1, 1)).getUTCDay(); // 0=Min..6=Sab
-    const leadingBlanks = (firstJsDay + 6) % 7; // Senin = 0
+    const firstJsDay = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+    const leadingBlanks = (firstJsDay + 6) % 7;
 
-    // Petakan penanda titik per tanggal (event biru, tugas hijau, catatan kuning)
     const markers = new Map();
     for (const item of data.calendarItems) {
       const ds = getItemDateStr(item);
@@ -1135,7 +1124,6 @@ export async function mount(container) {
     }
   }
 
-  // Render awal: skeleton statis -> muat data -> render semua zona
   await reloadDashboard();
 
   return () => {

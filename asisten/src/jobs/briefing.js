@@ -1,23 +1,14 @@
-/**
- * Job: Daily Briefing & Weekly Report untuk Fase 4.
- * Sesuai prd.md §8.11, §15
- */
-
 import { pool } from '../db/pool.js';
 import { sendText } from '../bot/sender.js';
 import { logger } from '../utils/logger.js';
 import { nowWib, formatWib } from '../utils/time.js';
 import { getUpcomingBills } from '../services/bills.js';
 
-/**
- * Ambil target JID dari settings.
- * @returns {Promise<string|null>}
- */
 async function getTargetJid() {
   const res = await pool.query("SELECT value FROM settings WHERE key = 'whitelist_jid'");
   if (res.rowCount === 0) return null;
   const raw = res.rows[0].value;
-  // Value bisa berupa JSON string atau plain string
+
   try {
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed[0] : parsed;
@@ -188,4 +179,3 @@ export async function runWeeklyReport() {
 }
 
 export default { runDailyBriefing, runWeeklyReport };
-

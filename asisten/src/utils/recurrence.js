@@ -1,9 +1,3 @@
-/**
- * Utilitas parsing dan generasi jadwal berulang (recurrence).
- * Format: 'daily' | 'weekly:MON' | 'monthly:15'
- * Fase 4 – prd.md §8.11
- */
-
 import { DateTime } from 'luxon';
 import { CONSTANTS } from '../config/constants.js';
 
@@ -19,12 +13,6 @@ const DAY_MAP = {
   SUN: 7,
 };
 
-/**
- * Hitung tanggal mulai occurrence BERIKUTNYA berdasarkan recurrence rule.
- * @param {string} rule - e.g. 'daily', 'weekly:MON', 'monthly:15'
- * @param {Date|string} currentStart - starts_at occurrence saat ini
- * @returns {{ start: string, end: string|null } | null}
- */
 export function parseRecurrence(rule, currentStart) {
   if (!rule) return null;
 
@@ -41,7 +29,7 @@ export function parseRecurrence(rule, currentStart) {
   } else if (type === 'weekly') {
     const targetDay = DAY_MAP[param?.toUpperCase()];
     if (!targetDay) return null;
-    // Maju hingga ke hari yang sesuai di minggu depan
+
     next = dt.plus({ weeks: 1 }).set({ weekday: targetDay });
   } else if (type === 'monthly') {
     const dayOfMonth = parseInt(param, 10);
@@ -57,13 +45,6 @@ export function parseRecurrence(rule, currentStart) {
   };
 }
 
-/**
- * Hitung semua occurrences dari sekarang hingga N hari ke depan.
- * @param {string} rule
- * @param {Date|string} baseStart
- * @param {number} horizonDays - berapa hari ke depan (default 30)
- * @returns {string[]} array ISO string timestamps
- */
 export function expandOccurrences(rule, baseStart, horizonDays = 30) {
   const results = [];
   const limit = DateTime.now().setZone(TZ).plus({ days: horizonDays });
@@ -75,7 +56,7 @@ export function expandOccurrences(rule, baseStart, horizonDays = 30) {
     if (nextDt > limit) break;
     results.push(next.start);
     current = next.start;
-    // Safety: max 365 iterations
+
     if (results.length >= 365) break;
   }
 
@@ -83,4 +64,3 @@ export function expandOccurrences(rule, baseStart, horizonDays = 30) {
 }
 
 export default { parseRecurrence, expandOccurrences };
-

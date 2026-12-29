@@ -1,25 +1,12 @@
-/**
- * Service layer untuk Catatan (notes).
- * Fase 4 – prd.md §8.11
- */
-
 import { pool } from '../db/pool.js';
 import { z } from 'zod';
 
 const noteSchema = z.object({
   content: z.string().min(1),
   tags: z.array(z.string()).optional(),
-  noteDate: z.string().optional(), // YYYY-MM-DD, default today
+  noteDate: z.string().optional(),
 });
 
-/**
- * Tambah catatan baru.
- * @param {object} data
- * @param {object} [opts]
- * @param {string} [opts.botReplyId]
- * @param {import('pg').PoolClient} [opts.client]
- * @returns {Promise<number>} id catatan baru
- */
 export async function addNote(data, opts = {}) {
   const client = opts.client || pool;
   const parsed = noteSchema.parse(data);
@@ -34,7 +21,6 @@ export async function addNote(data, opts = {}) {
   );
   const id = Number(res.rows[0].id);
 
-  // Catat di action_log untuk undo
   await client.query(
     `INSERT INTO action_log (entity, entity_id, action, after_data, bot_reply_id)
      VALUES ('note', $1, 'create', $2, $3)`,
@@ -44,11 +30,6 @@ export async function addNote(data, opts = {}) {
   return id;
 }
 
-/**
- * Cari catatan berdasarkan kata kunci (full-text search).
- * @param {string} keyword
- * @returns {Promise<object[]>}
- */
 export async function searchNotes(keyword) {
   const res = await pool.query(
     `SELECT id, content, tags, note_date, created_at
@@ -62,14 +43,6 @@ export async function searchNotes(keyword) {
   return res.rows;
 }
 
-/**
- * Soft-delete catatan berdasarkan ID.
- * @param {number} noteId
- * @param {object} [opts]
- * @param {string} [opts.botReplyId]
- * @param {import('pg').PoolClient} [opts.client]
- * @returns {Promise<boolean>}
- */
 export async function deleteNote(noteId, opts = {}) {
   const client = opts.client || pool;
   const prev = await client.query('SELECT * FROM notes WHERE id = $1 AND deleted_at IS NULL', [noteId]);
@@ -80,7 +53,6 @@ export async function deleteNote(noteId, opts = {}) {
     [noteId]
   );
 
-  // Catat di action_log untuk undo
   await client.query(
     `INSERT INTO action_log (entity, entity_id, action, before_data, bot_reply_id)
      VALUES ('note', $1, 'delete', $2, $3)`,
@@ -90,27 +62,11 @@ export async function deleteNote(noteId, opts = {}) {
   return true;
 }
 
-/**
- * Mengambil satu catatan berdasarkan ID.
- * @param {number} id
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object|null>}
- */
 export async function getNoteById(id, client = pool) {
   const res = await client.query('SELECT * FROM notes WHERE id = $1', [id]);
   return res.rows[0] || null;
 }
 
-/**
- * List catatan dengan filter kata kunci, tanggal, tag, dan paginasi.
- * @param {object} [filter]
- * @param {string} [filter.q]
- * @param {string} [filter.date] YYYY-MM-DD
- * @param {string} [filter.tag]
- * @param {number} [filter.limit=50]
- * @param {number} [filter.offset=0]
- * @returns {Promise<object[]>}
- */
 export async function listNotes(filter = {}) {
   const conditions = ['deleted_at IS NULL'];
   const values = [];
@@ -146,13 +102,6 @@ export async function listNotes(filter = {}) {
   return res.rows;
 }
 
-/**
- * Memperbarui catatan.
- * @param {number} id
- * @param {{ content?: string, tags?: string[], noteDate?: string }} data
- * @param {object} [opts]
- * @returns {Promise<object>}
- */
 export async function updateNote(id, data = {}, opts = {}) {
   const client = opts.client || pool;
   const updates = [];
@@ -186,12 +135,6 @@ export async function updateNote(id, data = {}, opts = {}) {
   return res.rows[0];
 }
 
-/**
- * Memulihkan catatan yang terhapus (soft delete).
- * @param {number} id
- * @param {object} [opts]
- * @returns {Promise<object>}
- */
 export async function restoreNote(id, opts = {}) {
   const client = opts.client || pool;
   const res = await client.query(
@@ -205,4 +148,3 @@ export async function restoreNote(id, opts = {}) {
 }
 
 export default { addNote, searchNotes, deleteNote, listNotes, getNoteById, updateNote, restoreNote };
-

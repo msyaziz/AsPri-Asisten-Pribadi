@@ -47,7 +47,7 @@ describe('Fase 3 - Kategori, Category Rules & Lapis 3 (Checkpoint A & B)', () =>
   }
 
   beforeAll(async () => {
-    // Gunakan periode isolasi khusus testing (Januari 2095)
+
     testPeriod = await ensurePeriod(2095, 1);
 
     vi.spyOn(senderModule, 'sendText').mockImplementation(async (_jid, text) => {
@@ -58,7 +58,7 @@ describe('Fase 3 - Kategori, Category Rules & Lapis 3 (Checkpoint A & B)', () =>
   });
 
   afterAll(async () => {
-    // Bersihkan rule testing jika ada
+
     await pool.query("DELETE FROM category_rules WHERE source = 'koreksi' OR keyword LIKE 'test_%'");
     await pool.query("DELETE FROM categories WHERE name LIKE 'Test_%'");
   });
@@ -88,12 +88,10 @@ describe('Fase 3 - Kategori, Category Rules & Lapis 3 (Checkpoint A & B)', () =>
       const fetched = await getCategoryById(created.id);
       expect(fetched.name).toBe(testCatName);
 
-      // Soft delete
       await deleteCategory(created.id);
       const afterDelete = await getCategoryById(created.id);
       expect(afterDelete.is_active).toBe(false);
 
-      // Tidak muncul di getCategories activeOnly: true
       const activeCats = await getCategories({ activeOnly: true });
       expect(activeCats.some((c) => c.id === created.id)).toBe(false);
     });
@@ -119,7 +117,6 @@ describe('Fase 3 - Kategori, Category Rules & Lapis 3 (Checkpoint A & B)', () =>
       expect(rule1.hits).toBe(1);
       expect(rule1.source).toBe('koreksi');
 
-      // Panggil lagi untuk keyword yang sama
       const rule2 = await upsertCategoryRule({
         keyword: testKw,
         categoryId: catMakanan.id,
@@ -139,10 +136,9 @@ describe('Fase 3 - Kategori, Category Rules & Lapis 3 (Checkpoint A & B)', () =>
 
       expect(learned.length).toBeGreaterThan(0);
       const keywords = learned.map((r) => r.keyword);
-      // 'tiket' atau 'bioskop' harus dipelajari
+
       expect(keywords.some((kw) => kw === 'tiket' || kw === 'bioskop')).toBe(true);
 
-      // Verifikasi findCategoryByRule sekarang mengenali 'bioskop'
       const match = await findCategoryByRule('nonton bioskop yuk');
       expect(match).not.toBeNull();
       expect(match.categoryName).toBe('Hiburan');
@@ -154,35 +150,29 @@ describe('Fase 3 - Kategori, Category Rules & Lapis 3 (Checkpoint A & B)', () =>
       const uniqueWord = `siomay${Date.now() % 100000}`;
       const catMakanan = await getCategoryByName('Makanan');
 
-      // 1. Buat transaksi awal dengan catatan mengandung kata unik (misal "siomay12345")
       const tx = await addTransaction({
         periodId: testPeriod.id,
         type: 'keluar',
         amount: 15000,
-        categoryId: null, // kategori belum terisi
+        categoryId: null,
         pocketId: null,
         note: `makan ${uniqueWord}`,
       });
       expect(tx.id).toBeDefined();
 
-      // 2. Pengguna mengirim koreksi via regex "ubah kategori jadi Makanan"
       const reply = await handleRegexCommand('ubah kategori jadi Makanan');
       expect(reply).toContain('berhasil diubah menjadi *Makanan*');
 
-      // 3. Verifikasi bahwa rule baru untuk uniqueWord terbentuk di category_rules
       const ruleMatch = await findCategoryByRule(`beli ${uniqueWord} pedas`);
       expect(ruleMatch).not.null;
       expect(ruleMatch.keyword).toBe(uniqueWord);
       expect(ruleMatch.categoryName).toBe('Makanan');
       expect(ruleMatch.source).toBe('koreksi');
 
-      // 4. Pengguna mengirim transaksi berikutnya dengan kata yang sama: "${uniqueWord} 20rb"
-      // Pasang spy pada groqModule.chatCompletion untuk memastikan AI TIDAK dipanggil!
       const chatSpy = vi.spyOn(groqModule, 'chatCompletion');
 
       const understood = await understandMessage(`${uniqueWord} 20rb`);
 
-      // Verifikasi pemahaman Lapis 1 berhasil dengan tepat
       expect(understood.intent).toBe('catat_transaksi');
       expect(understood.confidence).toBe(1.0);
       expect(understood.actions.length).toBe(1);
@@ -190,7 +180,6 @@ describe('Fase 3 - Kategori, Category Rules & Lapis 3 (Checkpoint A & B)', () =>
       expect(understood.actions[0].args.amount).toBe(20000);
       expect(understood.actions[0].args.category).toBe('Makanan');
 
-      // VERIFIKASI UTAMA CHECKPOINT A: Groq API TIDAK DIPANGGIL SAMA SEKALI
       expect(chatSpy).not.toHaveBeenCalled();
 
       chatSpy.mockRestore();
@@ -199,7 +188,7 @@ describe('Fase 3 - Kategori, Category Rules & Lapis 3 (Checkpoint A & B)', () =>
 
   describe('4. Checkpoint B: Lapis 3 (Tanya Pengguna) via pending_actions tipe pilih_kategori', () => {
     it('executeTool add_transaction dengan confidence < 0.6 menghasilkan pending_action tipe pilih_kategori', async () => {
-      // Pastikan tidak ada pending action aktif sebelumnya
+
       await pool.query('DELETE FROM pending_actions');
 
       const action = {
@@ -214,7 +203,6 @@ describe('Fase 3 - Kategori, Category Rules & Lapis 3 (Checkpoint A & B)', () =>
         },
       };
 
-      // Panggil executeTool dengan confidence 0.5 (< 0.6)
       const res = await executeTool(action, {
         messageText: 'martabak manis keju 35rb',
         confidence: 0.5,
@@ -226,7 +214,6 @@ describe('Fase 3 - Kategori, Category Rules & Lapis 3 (Checkpoint A & B)', () =>
       expect(res.data).toBeDefined();
       expect(res.data.type).toBe('pilih_kategori');
 
-      // Verifikasi di database pending_actions
       const active = await getActivePendingAction();
       expect(active).not.toBeNull();
       expect(active.type).toBe('pilih_kategori');
@@ -234,13 +221,12 @@ describe('Fase 3 - Kategori, Category Rules & Lapis 3 (Checkpoint A & B)', () =>
     });
 
     it('balasan angka tidak valid ditolak dan pending action tetap aktif', async () => {
-      // Kirim nomor 99
+
       const reply = await simulateUserMessage('99');
       expect(reply).not.toBeNull();
       expect(reply.text).toContain('Pilihan tidak valid');
       expect(reply.text).toContain('Silakan balas dengan nomor 1 -');
 
-      // Pending action masih aktif
       const active = await getActivePendingAction();
       expect(active).not.toBeNull();
       expect(active.status).toBe('waiting');
@@ -250,17 +236,14 @@ describe('Fase 3 - Kategori, Category Rules & Lapis 3 (Checkpoint A & B)', () =>
       const active = await getActivePendingAction();
       expect(active).not.toBeNull();
 
-      // Pilih nomor 1 (Makanan)
       const reply = await simulateUserMessage('1');
       expect(reply).not.toBeNull();
       expect(reply.text).toContain('Pengeluaran Berhasil Dicatat');
       expect(reply.text).toContain('Rp 35.000');
 
-      // Verifikasi pending action berstatus confirmed
       const paCheck = await pool.query('SELECT status FROM pending_actions WHERE id = $1', [active.id]);
       expect(paCheck.rows[0].status).toBe('confirmed');
 
-      // Verifikasi transaksi tercatat di database
       const txRes = await pool.query(
         "SELECT t.*, c.name AS category_name FROM transactions t JOIN categories c ON c.id = t.category_id WHERE t.note = 'martabak manis keju' ORDER BY t.id DESC LIMIT 1"
       );
@@ -268,7 +251,6 @@ describe('Fase 3 - Kategori, Category Rules & Lapis 3 (Checkpoint A & B)', () =>
       expect(txRes.rows[0].category_name).toBe('Makanan');
       expect(Number(txRes.rows[0].amount)).toBe(35000);
 
-      // Verifikasi kata kunci dipelajari ke category_rules
       const ruleMatch = await findCategoryByRule('beli martabak');
       expect(ruleMatch).not.toBeNull();
       expect(ruleMatch.keyword).toBe('martabak');
@@ -278,7 +260,6 @@ describe('Fase 3 - Kategori, Category Rules & Lapis 3 (Checkpoint A & B)', () =>
     it('balasan batal membatalkan pemilihan kategori tanpa mencatat transaksi', async () => {
       await pool.query('DELETE FROM pending_actions');
 
-      // Buat pending action pilih_kategori baru
       const action = {
         tool: 'add_transaction',
         args: {
@@ -296,15 +277,12 @@ describe('Fase 3 - Kategori, Category Rules & Lapis 3 (Checkpoint A & B)', () =>
       const active = await getActivePendingAction();
       expect(active).not.toBeNull();
 
-      // Kirim "batal"
       const reply = await simulateUserMessage('batal');
       expect(reply.text).toContain('dibatalkan');
 
-      // Pending action ditandai rejected
       const paCheck = await pool.query('SELECT status FROM pending_actions WHERE id = $1', [active.id]);
       expect(paCheck.rows[0].status).toBe('rejected');
 
-      // Transaksi tidak dibuat
       const txRes = await pool.query("SELECT * FROM transactions WHERE note = 'barang misterius'");
       expect(txRes.rows.length).toBe(0);
     });

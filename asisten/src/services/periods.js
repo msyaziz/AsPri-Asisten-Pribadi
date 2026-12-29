@@ -1,23 +1,9 @@
-/**
- * Service Periode & Saldo.
- * Sesuai prd.md §8.2, §8.3, §9.3-9.5 dan 02-fase2-keuangan-inti.md.
- */
-
 import { pool } from '../db/pool.js';
 import { nowWib } from '../utils/time.js';
 import { getPocketBalances } from './pockets.js';
 
-/**
- * Memastikan baris periode untuk bulan & tahun tertentu ada di database.
- * Jika baru dibuat, secara otomatis menginisialisasi baris di `period_pockets`
- * untuk semua kantong yang aktif.
- * @param {number} year
- * @param {number} month (1-12)
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>} Baris periode
- */
 export async function ensurePeriod(year, month, client = pool) {
-  // Cek apakah sudah ada
+
   const findRes = await client.query(
     'SELECT * FROM periods WHERE year = $1 AND month = $2',
     [year, month]
@@ -26,7 +12,6 @@ export async function ensurePeriod(year, month, client = pool) {
     return findRes.rows[0];
   }
 
-  // Buat periode baru
   const insertRes = await client.query(
     `INSERT INTO periods (year, month, status, main_opening)
      VALUES ($1, $2, 'open', 0)
@@ -36,8 +21,6 @@ export async function ensurePeriod(year, month, client = pool) {
   );
   const period = insertRes.rows[0];
 
-  // Inisialisasi period_pockets untuk semua kantong aktif
-  // Cek alokasi default atau alokasi dari periode sebelumnya jika ada
   const prevMonth = month === 1 ? 12 : month - 1;
   const prevYear = month === 1 ? year - 1 : year;
   const prevPeriodRes = await client.query(
@@ -74,22 +57,11 @@ export async function ensurePeriod(year, month, client = pool) {
   return period;
 }
 
-/**
- * Memastikan periode untuk bulan kalender berjalan (WIB) tersedia.
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function ensureCurrentPeriod(client = pool) {
   const dt = nowWib();
   return ensurePeriod(dt.year, dt.month, client);
 }
 
-/**
- * Mendapatkan atau memastikan periode berdasarkan string tanggal YYYY-MM-DD.
- * @param {string} dateStr Format YYYY-MM-DD
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function getPeriodByDate(dateStr, client = pool) {
   const [yearStr, monthStr] = dateStr.split('-');
   const year = parseInt(yearStr, 10);
@@ -97,23 +69,11 @@ export async function getPeriodByDate(dateStr, client = pool) {
   return ensurePeriod(year, month, client);
 }
 
-/**
- * Mendapatkan periode berdasarkan ID.
- * @param {number} id
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object|null>}
- */
 export async function getPeriodById(id, client = pool) {
   const res = await client.query('SELECT * FROM periods WHERE id = $1', [id]);
   return res.rows[0] || null;
 }
 
-/**
- * Mendapatkan saldo utama dari view `v_main_balance`.
- * @param {number} periodId
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<bigint>}
- */
 export async function getMainBalance(periodId, client = pool) {
   const res = await client.query(
     'SELECT main_balance FROM v_main_balance WHERE period_id = $1',
@@ -123,12 +83,6 @@ export async function getMainBalance(periodId, client = pool) {
   return BigInt(res.rows[0].main_balance || 0);
 }
 
-/**
- * Menghitung total semua uang (saldo utama + seluruh kantong).
- * @param {number} periodId
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<{ mainBalance: bigint, pocketTotal: bigint, grandTotal: bigint }>}
- */
 export async function getTotalMoney(periodId, client = pool) {
   const mainBalance = await getMainBalance(periodId, client);
   const pocketsRes = await client.query(
@@ -143,11 +97,6 @@ export async function getTotalMoney(periodId, client = pool) {
   };
 }
 
-/**
- * Mendapatkan daftar semua periode beserta statusnya.
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<Array<object>>}
- */
 export async function listPeriods(client = pool) {
   const res = await client.query(
     `SELECT
@@ -183,12 +132,6 @@ export async function listPeriods(client = pool) {
   }));
 }
 
-/**
- * Mendapatkan ringkasan keuangan periode (saldo utama, saldo kantong, total masuk/keluar, jumlah transaksi).
- * @param {string} [periodParam] Format YYYY-MM
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function getPeriodSummary(periodParam, client = pool) {
   let period;
   if (periodParam && /^\d{4}-\d{2}$/.test(periodParam)) {
@@ -273,14 +216,6 @@ export async function getPeriodSummary(periodParam, client = pool) {
   };
 }
 
-/**
- * Mengambil konfigurasi alokasi kantong aktif dari periode bulan sebelumnya (F6).
- * Hanya membaca database (tidak menyimpan atau mengubah tabel period_pockets).
- *
- * @param {number} periodId
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<{ from_period: { id: number, year: number, month: number }, items: Array<{ pocket_id: number, name: string, alloc_percent: number|null, alloc_amount: number }> }>}
- */
 export async function getPreviousAllocations(periodId, client = pool) {
   const res = await client.query(
     `WITH target AS (
@@ -350,6 +285,3 @@ export async function getPreviousAllocations(periodId, client = pool) {
     items,
   };
 }
-
-
-

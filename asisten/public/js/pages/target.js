@@ -1,11 +1,3 @@
-/**
- * Halaman Target Tabungan (#/target) — mengikuti 07-target-tabungan.desktop.svg, design-system.md, dan rules.md.
- * - Kartu target dengan progres R4 H8, estimasi bulanan, dan kartu "Target baru" berisi tint hijau.
- * - Riwayat setoran via GET /api/goals/contributions?limit=50.
- * - AutoAnimate dipasang lazy pada grid #kartu-target (rules.md §3.3).
- * - Tanpa innerHTML dengan data pengguna.
- */
-
 import { api } from '../api.js';
 import { showToast } from '../state.js';
 import { el, icon, iconChip } from '../utils/dom.js';

@@ -10,10 +10,9 @@ describe('Checkpoint A — Auth & Keamanan Dashboard', () => {
   const testPassword = 'Password123!';
 
   beforeAll(async () => {
-    // 1. Buat admin tester
+
     await createAdmin(testEmail, testPassword);
 
-    // 2. Jalankan server express pada ephemeral port
     const app = createServer();
     server = await new Promise((resolve) => {
       const s = app.listen(0, '127.0.0.1', () => resolve(s));
@@ -26,7 +25,7 @@ describe('Checkpoint A — Auth & Keamanan Dashboard', () => {
     if (server) {
       await new Promise((resolve) => server.close(resolve));
     }
-    // Bersihkan admin tester
+
     await pool.query('DELETE FROM admin_users WHERE email = $1', [testEmail]);
   });
 
@@ -77,7 +76,7 @@ describe('Checkpoint A — Auth & Keamanan Dashboard', () => {
   });
 
   it('5. Akses /api/auth/me dengan cookie JWT berhasil mengembalikan info sesi', async () => {
-    // Ambil cookie dari login
+
     const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -95,7 +94,7 @@ describe('Checkpoint A — Auth & Keamanan Dashboard', () => {
   });
 
   it('6. Proteksi CSRF: metode ubah-data menolak Origin asing (http://evil.test) dengan 403', async () => {
-    // Login untuk dapat cookie
+
     const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -103,7 +102,6 @@ describe('Checkpoint A — Auth & Keamanan Dashboard', () => {
     });
     const cookie = loginRes.headers.get('set-cookie');
 
-    // Coba POST logout dengan Origin palsu
     const res = await fetch(`${baseUrl}/api/auth/logout`, {
       method: 'POST',
       headers: {
@@ -118,7 +116,7 @@ describe('Checkpoint A — Auth & Keamanan Dashboard', () => {
   });
 
   it('7. Logout menghapus cookie sesi dan request setelahnya menjadi 401', async () => {
-    // Login
+
     const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -126,7 +124,6 @@ describe('Checkpoint A — Auth & Keamanan Dashboard', () => {
     });
     const cookie = loginRes.headers.get('set-cookie');
 
-    // Logout
     const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
       method: 'POST',
       headers: {
@@ -138,13 +135,12 @@ describe('Checkpoint A — Auth & Keamanan Dashboard', () => {
     const clearCookie = logoutRes.headers.get('set-cookie');
     expect(clearCookie).toBeTruthy();
 
-    // Verifikasi sesi telah berakhir (misal tanpa cookie atau cookie kosong)
     const afterRes = await fetch(`${baseUrl}/api/auth/me`);
     expect(afterRes.status).toBe(401);
   });
 
   it('8. Rate limit login memblokir percobaan ke-6 (429 TOO_MANY_REQUESTS)', async () => {
-    // Lakukan login salah sampai mencapai limit (5 limit)
+
     for (let i = 0; i < 5; i++) {
       await fetch(`${baseUrl}/api/auth/login`, {
         method: 'POST',
@@ -153,7 +149,6 @@ describe('Checkpoint A — Auth & Keamanan Dashboard', () => {
       });
     }
 
-    // Percobaan ke-6 harus ditolak 429
     const blockedRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

@@ -1,8 +1,3 @@
-/**
- * Service Kalender Gabungan & Ekspansi Virtual Recurrence (F7).
- * Menggabungkan event, task, dan notes dalam satu tampilan urut waktu tanpa menulis ke DB.
- */
-
 import { DateTime } from 'luxon';
 import { pool } from '../db/pool.js';
 import { CONSTANTS } from '../config/constants.js';
@@ -26,15 +21,6 @@ function makeDedupeKey(title, startsAtIso) {
   return `${String(title || '').trim().toLowerCase()}@@${secIso}`;
 }
 
-/**
- * Fungsi murni pembangkit kemunculan virtual untuk event berulang dalam rentang [fromDate, toDate].
- * Tidak pernah menulis ke database. Mendukung daily, weekly:DAY, monthly:DD (clamped ke akhir bulan).
- *
- * @param {Array<object>} events
- * @param {string} fromDate Format YYYY-MM-DD
- * @param {string} toDate Format YYYY-MM-DD
- * @returns {Array<object>}
- */
 export function expandVirtualRecurrences(events, fromDate, toDate) {
   const rangeStart = DateTime.fromISO(fromDate, { zone: TZ }).startOf('day');
   const rangeEnd = DateTime.fromISO(toDate, { zone: TZ }).endOf('day');
@@ -42,7 +28,6 @@ export function expandVirtualRecurrences(events, fromDate, toDate) {
     return [];
   }
 
-  // Kumpulkan pasangan (title, starts_at) yang sudah ada sebagai baris nyata untuk deduplikasi
   const realKeys = new Set();
   for (const ev of events) {
     if (ev.starts_at) {
@@ -154,14 +139,6 @@ export function expandVirtualRecurrences(events, fromDate, toDate) {
   return virtualItems;
 }
 
-/**
- * Mengambil seluruh item kalender (events, tasks, notes, dan virtual recurrences) dalam rentang [from, to].
- * Maksimal 500 item; menandai `truncated: true` bila terpotong.
- *
- * @param {string} from Format YYYY-MM-DD
- * @param {string} to Format YYYY-MM-DD
- * @param {import('pg').PoolClient} [client]
- */
 export async function getCalendar(from, to, client = pool) {
   const rangeStart = DateTime.fromISO(from, { zone: TZ }).startOf('day');
   const rangeEnd = DateTime.fromISO(to, { zone: TZ }).endOf('day');

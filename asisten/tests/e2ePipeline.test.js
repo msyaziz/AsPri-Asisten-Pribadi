@@ -12,7 +12,6 @@ describe('Fase 2 - Skenario Uji End-to-End WhatsApp (Checkpoint F)', () => {
   let sentReplies = [];
   let currentPeriod;
 
-  // Helper untuk mengirimkan pesan WhatsApp tiruan
   async function simulateUserMessage(text, quotedStanzaId = null) {
     const repliesBefore = sentReplies.length;
     const msgId = `msg_user_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -40,7 +39,7 @@ describe('Fase 2 - Skenario Uji End-to-End WhatsApp (Checkpoint F)', () => {
   }
 
   beforeAll(async () => {
-    // Mock sendText agar tidak perlu Baileys socket sungguhan saat unit test
+
     vi.spyOn(senderModule, 'sendText').mockImplementation(async (_jid, text) => {
       const botMsgId = `bot_reply_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       sentReplies.push({ text, botMsgId });
@@ -49,7 +48,6 @@ describe('Fase 2 - Skenario Uji End-to-End WhatsApp (Checkpoint F)', () => {
 
     currentPeriod = await ensureCurrentPeriod();
 
-    // Pastikan database dalam kondisi bersih untuk testing
     await pool.query('DELETE FROM pending_actions');
     await pool.query('DELETE FROM action_log');
     await pool.query('DELETE FROM pocket_transfers');
@@ -80,8 +78,6 @@ describe('Fase 2 - Skenario Uji End-to-End WhatsApp (Checkpoint F)', () => {
     expect(lastReply.text).toContain('Kebutuhan');
     expect(lastReply.text).toContain('50%');
 
-    // Verifikasi saldo kantong terbagi dengan benar dari 3jt:
-    // Kebutuhan: 1.500.000, Tabungan: 600.000, Hiburan: 900.000
     const pKeb = await getPocketByName('Kebutuhan');
     const balKeb = await getPocketBalance(currentPeriod.id, pKeb.id);
     expect(balKeb.balance).toBe(1500000n);
@@ -99,29 +95,26 @@ describe('Fase 2 - Skenario Uji End-to-End WhatsApp (Checkpoint F)', () => {
 
     const pHib = await getPocketByName('Hiburan');
     const balHib = await getPocketBalance(currentPeriod.id, pHib.id);
-    // Hiburan 900.000 - 18.000 = 882.000
+
     expect(balHib.balance).toBe(882000n);
   });
 
   it('4. Perintah: "makan siang 1,5 juta" meminta konfirmasi (≥ ambang); "ya" menyimpan', async () => {
-    // Kirim nominal >= Rp 1.000.000
+
     const confirmPrompt = await simulateUserMessage('makan siang 1,5 juta');
     expect(confirmPrompt).toBeDefined();
     expect(confirmPrompt.text).toContain('Perlu Konfirmasi');
     expect(confirmPrompt.text).toContain('Rp 1.500.000');
     expect(confirmPrompt.text).toContain('Balas *ya* untuk lanjut');
 
-    // Pending action harus aktif
     const pending = await getActivePendingAction();
     expect(pending).not.toBeNull();
 
-    // Kirim konfirmasi "ya"
     const savedReply = await simulateUserMessage('ya');
     expect(savedReply).toBeDefined();
     expect(savedReply.text).toContain('Pengeluaran Berhasil Dicatat');
     expect(savedReply.text).toContain('Rp 1.500.000');
 
-    // Pending action sudah diselesaikan
     expect(await getActivePendingAction()).toBeNull();
   });
 
@@ -135,7 +128,7 @@ describe('Fase 2 - Skenario Uji End-to-End WhatsApp (Checkpoint F)', () => {
 
     const pHib = await getPocketByName('Hiburan');
     const balHib = await getPocketBalance(currentPeriod.id, pHib.id);
-    // Hiburan: 882.000 - 100.000 = 782.000
+
     expect(balHib.balance).toBe(782000n);
   });
 
@@ -146,7 +139,7 @@ describe('Fase 2 - Skenario Uji End-to-End WhatsApp (Checkpoint F)', () => {
   });
 
   it('7. Perintah: "batal" membatalkan transaksi terakhir dan memulihkan saldo', async () => {
-    // Buat transaksi kecil untuk dibatalkan: "beli snack 10rb"
+
     await simulateUserMessage('beli snack 10rb');
 
     const cancelReply = await simulateUserMessage('batal');
@@ -156,19 +149,17 @@ describe('Fase 2 - Skenario Uji End-to-End WhatsApp (Checkpoint F)', () => {
   });
 
   it('8. Perintah: reply pesan konfirmasi lama + "batal" membatalkan aksi spesifik', async () => {
-    // Ambil botReplyId dari transaksi kopi 18rb sebelumnya
+
     const txs = await pool.query(
       "SELECT id, bot_reply_id FROM transactions WHERE note = 'kopi' AND deleted_at IS NULL"
     );
     expect(txs.rows.length).toBeGreaterThan(0);
     const targetBotReplyId = txs.rows[0].bot_reply_id;
 
-    // Simulasikan reply ke pesan tersebut
     const cancelReply = await simulateUserMessage('batal', targetBotReplyId);
     expect(cancelReply).toBeDefined();
     expect(cancelReply.text).toContain('berhasil dibatalkan');
 
-    // Transaksi kopi sekarang sudah berstatus deleted_at NOT NULL
     const checkTx = await pool.query('SELECT deleted_at FROM transactions WHERE id = $1', [
       txs.rows[0].id,
     ]);
@@ -176,7 +167,7 @@ describe('Fase 2 - Skenario Uji End-to-End WhatsApp (Checkpoint F)', () => {
   });
 
   it('9. Perintah: "ralat jadi 30rb" mengubah transaksi terakhir', async () => {
-    // Buat transaksi untuk diralat: "beli bensin 25.000"
+
     await simulateUserMessage('beli bensin 25.000');
 
     const ralatReply = await simulateUserMessage('ralat jadi 30rb');

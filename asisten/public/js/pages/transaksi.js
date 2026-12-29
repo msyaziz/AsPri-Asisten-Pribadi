@@ -1,10 +1,3 @@
-/**
- * Halaman Transaksi (#/transaksi) — mengikuti 02-transaksi.desktop.svg, design-system.md, dan rules.md.
- * - Paginasi server-side (10 baris per halaman agar pas dengan tinggi kartu desain, <= 50).
- * - AutoAnimate dipasang lazy pada tbody (rules.md §3.3), dinonaktifkan saat render ulang filter/halaman.
- * - Tanpa innerHTML dengan data pengguna.
- */
-
 import { api } from '../api.js';
 import { state, showToast } from '../state.js';
 import { el, icon, iconChip } from '../utils/dom.js';
@@ -423,7 +416,6 @@ export async function mount(container) {
       }, 250);
     });
 
-    // Kumpulkan opsi periode (periode DB + periode terpilih saat ini)
     const periodKeys = new Set([filters.period]);
     for (const p of data.periods) {
       periodKeys.add(`${p.year}-${String(p.month).padStart(2, '0')}`);
@@ -753,7 +745,6 @@ export async function mount(container) {
       return;
     }
 
-    // Jika tabel sudah terpasang dan kita ingin animasi perubahan item tunggal
     if (animate && currentTbody && tableSlot.contains(currentTbody)) {
       const existingRows = new Map();
       for (const tr of Array.from(currentTbody.children)) {
@@ -779,7 +770,6 @@ export async function mount(container) {
       return;
     }
 
-    // Render penuh (ganti filter / pindah halaman): tanpa animasi
     const tbody = el('tbody');
     for (const tx of data.transactions) {
       tbody.appendChild(buildRow(tx));
@@ -822,7 +812,6 @@ export async function mount(container) {
       currentTbody = tbody;
     });
 
-    // Pasang AutoAnimate secara malas setelah DOM stabil (<= 50 anak)
     animateList(tbody).then((ctl) => {
       if (aborted || currentTbody !== tbody) {
         ctl?.disable();
@@ -1050,7 +1039,6 @@ export async function mount(container) {
     container.replaceChildren(el('div', {}, headerSlot, errorSlot, statsSlot, filterSlot, tableSlot));
   }
 
-  // Muat awal: skeleton statis -> metadata + data transaksi
   container.replaceChildren(buildSkeleton());
   const sig = newSignal();
   await loadMeta(sig);

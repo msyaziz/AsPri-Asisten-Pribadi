@@ -117,7 +117,6 @@ describe('Urutan 9 (F5c) — Pengaturan: Mode Pairing', () => {
     ).json();
     expect(expiredRes.data.active).toBe(false);
 
-    // Nyalakan lagi lalu matikan segera
     await fetch(`${baseUrl}/api/settings/pairing`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Cookie: authCookie },

@@ -1,8 +1,3 @@
-/**
- * Service layer untuk Agenda – Events & Tasks.
- * Fase 4 – prd.md §8.11
- */
-
 import { pool } from '../db/pool.js';
 import { z } from 'zod';
 import { parseRecurrence } from '../utils/recurrence.js';
@@ -20,24 +15,14 @@ const eventSchema = z.object({
   remindOffsets: z.array(z.number()).optional(),
 });
 
-/**
- * Ambil default remind offsets dari settings DB.
- * @returns {Promise<number[]>} minutes before start
- */
 async function getDefaultOffsets() {
   const res = await pool.query("SELECT value FROM settings WHERE key = 'remind_offsets'");
   if (res.rows.length > 0) {
-    try { return JSON.parse(res.rows[0].value); } catch { /* use default */ }
+    try { return JSON.parse(res.rows[0].value); } catch {  }
   }
-  return [1440, 60]; // 24h dan 1h sebelum event
+  return [1440, 60];
 }
 
-/**
- * Buat entri reminders berdasarkan event_id, starts_at, dan offset (menit).
- * @param {number} eventId
- * @param {Date|string} startsAt
- * @param {number[]} offsets
- */
 async function createReminders(eventId, startsAt, offsets) {
   const start = new Date(typeof startsAt === 'string' ? startsAt : startsAt.toISOString());
   const now = new Date();
@@ -53,14 +38,6 @@ async function createReminders(eventId, startsAt, offsets) {
   }
 }
 
-/**
- * Tambah event atau task baru.
- * @param {object} data
- * @param {object} [opts]
- * @param {string} [opts.botReplyId]
- * @param {import('pg').PoolClient} [opts.client]
- * @returns {Promise<number>} id event baru
- */
 export async function addEvent(data, opts = {}) {
   const client = opts.client || pool;
   const parsed = eventSchema.parse(data);
@@ -83,7 +60,6 @@ export async function addEvent(data, opts = {}) {
   const offsets = parsed.remindOffsets || (await getDefaultOffsets());
   await createReminders(id, starts_at, offsets);
 
-  // Catat di action_log untuk undo
   await client.query(
     `INSERT INTO action_log (entity, entity_id, action, after_data, bot_reply_id)
      VALUES ('event', $1, 'create', $2, $3)`,
@@ -93,14 +69,6 @@ export async function addEvent(data, opts = {}) {
   return id;
 }
 
-/**
- * Tandai task sebagai selesai (status = 'done').
- * @param {number} eventId
- * @param {object} [opts]
- * @param {string} [opts.botReplyId]
- * @param {import('pg').PoolClient} [opts.client]
- * @returns {Promise<boolean>}
- */
 export async function completeTask(eventId, opts = {}) {
   const client = opts.client || pool;
   const ev = await client.query('SELECT * FROM events WHERE id = $1', [eventId]);
@@ -113,7 +81,6 @@ export async function completeTask(eventId, opts = {}) {
   );
   await client.query('DELETE FROM reminders WHERE event_id = $1', [eventId]);
 
-  // Catat di action_log untuk undo
   await client.query(
     `INSERT INTO action_log (entity, entity_id, action, before_data, after_data, bot_reply_id)
      VALUES ('event', $1, 'update', $2, $3, $4)`,
@@ -128,28 +95,11 @@ export async function completeTask(eventId, opts = {}) {
   return true;
 }
 
-/**
- * Mengambil satu event berdasarkan ID.
- * @param {number} id
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object|null>}
- */
 export async function getEventById(id, client = pool) {
   const res = await client.query('SELECT * FROM events WHERE id = $1', [id]);
   return res.rows[0] || null;
 }
 
-/**
- * Daftar events/tasks dengan filter opsional.
- * @param {object} [filter]
- * @param {string} [filter.kind] 'event'|'task'
- * @param {string} [filter.status] 'open'|'done'|'cancelled'
- * @param {string} [filter.date] YYYY-MM-DD
- * @param {string} [filter.from] ISO date string
- * @param {string} [filter.to] ISO date string
- * @param {boolean} [filter.includeDeleted]
- * @returns {Promise<object[]>}
- */
 export async function listEvents(filter = {}) {
   const conditions = [];
   const values = [];
@@ -192,13 +142,6 @@ export async function listEvents(filter = {}) {
   return res.rows;
 }
 
-/**
- * Memperbarui data event/task.
- * @param {number} id
- * @param {object} patch
- * @param {object} [opts]
- * @returns {Promise<object>}
- */
 export async function updateEvent(id, patch, opts = {}) {
   const client = opts.client || pool;
   const updates = [];
@@ -258,12 +201,6 @@ export async function updateEvent(id, patch, opts = {}) {
   return ev;
 }
 
-/**
- * Soft delete event/task.
- * @param {number} id
- * @param {object} [opts]
- * @returns {Promise<object>}
- */
 export async function deleteEvent(id, opts = {}) {
   const client = opts.client || pool;
   const res = await client.query(
@@ -277,12 +214,6 @@ export async function deleteEvent(id, opts = {}) {
   return res.rows[0];
 }
 
-/**
- * Pulihkan event/task yang telah dihapus.
- * @param {number} id
- * @param {object} [opts]
- * @returns {Promise<object>}
- */
 export async function restoreEvent(id, opts = {}) {
   const client = opts.client || pool;
   const res = await client.query(
@@ -298,10 +229,6 @@ export async function restoreEvent(id, opts = {}) {
   return ev;
 }
 
-/**
- * Ekspansi recurrence untuk events yang punya rule berulang.
- * @param {number} horizonDays - berapa hari ke depan (default 30)
- */
 export async function expandRecurrences(horizonDays = 30) {
   const res = await pool.query(
     "SELECT * FROM events WHERE recurrence IS NOT NULL AND status = 'open'"
@@ -316,7 +243,6 @@ export async function expandRecurrences(horizonDays = 30) {
     const nextDt = DateTime.fromISO(next.start).setZone(TZ);
     if (nextDt > horizon) continue;
 
-    // Cek duplikat berdasarkan title + starts_at + recurrence
     const existing = await pool.query(
       `SELECT id FROM events WHERE title = $1 AND starts_at = $2 AND recurrence = $3`,
       [ev.title, next.start, ev.recurrence]
@@ -336,11 +262,6 @@ export async function expandRecurrences(horizonDays = 30) {
   }
 }
 
-/**
- * Mencari agenda / tugas berdasarkan kata kunci (full-text search & ILIKE).
- * @param {string} keyword
- * @returns {Promise<object[]>}
- */
 export async function searchEvents(keyword) {
   if (!keyword || !keyword.trim()) return [];
   const res = await pool.query(

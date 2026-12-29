@@ -4,18 +4,13 @@ import { pool } from '../../db/pool.js';
 
 export const COOKIE_NAME = 'jwt';
 
-/**
- * Middleware untuk memverifikasi autentikasi JWT pengguna (via cookie atau Authorization header).
- * Juga menolak token yang terbit sebelum `password_changed_at` (F5a).
- */
 export async function requireAuth(req, res, next) {
   let token = null;
 
-  // 1. Cek cookie httpOnly
   if (req.cookies && req.cookies[COOKIE_NAME]) {
     token = req.cookies[COOKIE_NAME];
   }
-  // 2. Cek Authorization header (Bearer token) untuk kemudahan pengujian / CLI
+
   else if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
     token = req.headers.authorization.slice(7).trim();
   }
@@ -77,10 +72,6 @@ export async function requireAuth(req, res, next) {
   }
 }
 
-/**
- * Middleware proteksi CSRF untuk metode ubah-data (POST, PUT, PATCH, DELETE).
- * Memverifikasi header Origin jika ada agar sesuai dengan Host aplikasi.
- */
 export function verifyOrigin(req, res, next) {
   const mutatingMethods = ['POST', 'PUT', 'PATCH', 'DELETE'];
   if (!mutatingMethods.includes(req.method)) {
@@ -118,10 +109,6 @@ export function verifyOrigin(req, res, next) {
   next();
 }
 
-/**
- * Helper untuk menandatangani JWT token sesi admin (12 jam).
- * Mendukung `issuedAtSec` opsional untuk memastikan token baru pasca-ganti sandi > password_changed_at.
- */
 export function signAuthToken(payload, opts = {}) {
   const body = { ...payload };
   if (opts.issuedAtSec !== undefined) {
@@ -130,15 +117,12 @@ export function signAuthToken(payload, opts = {}) {
   return jwt.sign(body, env.JWT_SECRET, { expiresIn: '12h' });
 }
 
-/**
- * Helper untuk opsi cookie sesi.
- */
 export function getAuthCookieOptions() {
   return {
     httpOnly: true,
     sameSite: 'strict',
     secure: env.COOKIE_SECURE,
-    maxAge: 12 * 60 * 60 * 1000, // 12 jam
+    maxAge: 12 * 60 * 60 * 1000,
     path: '/',
   };
 }

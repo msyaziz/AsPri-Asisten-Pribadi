@@ -1,4 +1,3 @@
-// PM2: satu proses untuk API + bot + cron
 module.exports = {
   apps: [{
     name: 'asisten',

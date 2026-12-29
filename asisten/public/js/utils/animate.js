@@ -1,9 +1,3 @@
-/**
- * Lazy AutoAnimate wrapper (rules.md §3.3).
- * Dimuat hanya di halaman yang memerlukannya, menghormati prefers-reduced-motion,
- * dan hanya dipasang pada wadah dengan <= 50 anak langsung.
- */
-
 let autoAnimateFn = null;
 let loadFailed = false;
 

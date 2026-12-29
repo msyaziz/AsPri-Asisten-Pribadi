@@ -23,7 +23,6 @@ const pairingPutSchema = z
   })
   .strict();
 
-// GET /api/settings/pairing (F5c)
 router.get('/pairing', async (req, res) => {
   try {
     const data = await getPairingSettings();
@@ -36,7 +35,6 @@ router.get('/pairing', async (req, res) => {
   }
 });
 
-// PUT /api/settings/pairing (F5c)
 router.put('/pairing', async (req, res) => {
   const parsed = pairingPutSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -72,7 +70,6 @@ const aiSettingsPutSchema = z
   })
   .strict();
 
-// GET /api/settings/ai (F5b)
 router.get('/ai', async (req, res) => {
   try {
     const data = await getAiSettings();
@@ -85,7 +82,6 @@ router.get('/ai', async (req, res) => {
   }
 });
 
-// PUT /api/settings/ai (F5b)
 router.put('/ai', async (req, res) => {
   const parsed = aiSettingsPutSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -116,7 +112,6 @@ router.put('/ai', async (req, res) => {
   }
 });
 
-// GET /api/settings
 router.get('/', async (req, res) => {
   try {
     const result = await pool.query('SELECT key, value, updated_at FROM settings ORDER BY key ASC');
@@ -141,7 +136,6 @@ router.get('/', async (req, res) => {
 
 const updateSettingsSchema = z.record(z.any());
 
-// PUT /api/settings
 router.put('/', async (req, res) => {
   const parsed = updateSettingsSchema.safeParse(req.body);
   if (!parsed.success || Object.keys(parsed.data).length === 0) {

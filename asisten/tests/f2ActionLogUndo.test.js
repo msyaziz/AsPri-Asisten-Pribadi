@@ -107,7 +107,6 @@ describe('Urutan 7 (F2) — Log Aksi: Batalkan dan Pulihkan Generik', () => {
     const balMid = (await getPocketBalance(curPeriod.id, pocketHiburan.id)).balance;
     expect(balMid).toBe(balBefore - 18000n);
 
-    // Undo lewat API
     const undoRes = await fetch(`${baseUrl}/api/action-log/${createLogId}/undo`, {
       method: 'POST',
       headers: { Cookie: authCookie },
@@ -129,7 +128,6 @@ describe('Urutan 7 (F2) — Log Aksi: Batalkan dan Pulihkan Generik', () => {
     expect(Number(newLog.rows[0].undo_of)).toBe(createLogId);
     expect(newLog.rows[0].action).toBe('delete');
 
-    // Batalkan kedua kali -> 409 ALREADY_UNDONE
     const undoTwice = await fetch(`${baseUrl}/api/action-log/${createLogId}/undo`, {
       method: 'POST',
       headers: { Cookie: authCookie },
@@ -154,7 +152,6 @@ describe('Urutan 7 (F2) — Log Aksi: Batalkan dan Pulihkan Generik', () => {
     );
     const createLogId = Number(createLogRes.rows[0].id);
 
-    // Hapus (delete) -> memunculkan log delete terbaru
     await deleteTransaction(tx.id);
     const delLogRes = await pool.query(
       `SELECT id FROM action_log WHERE entity = 'transaction' AND entity_id = $1 AND action = 'delete'`,
@@ -162,7 +159,6 @@ describe('Urutan 7 (F2) — Log Aksi: Batalkan dan Pulihkan Generik', () => {
     );
     const delLogId = Number(delLogRes.rows[0].id);
 
-    // Coba undo log create (bukan yang terakhir lagi) -> 409 NOT_LATEST_ACTION
     const notLatest = await fetch(`${baseUrl}/api/action-log/${createLogId}/undo`, {
       method: 'POST',
       headers: { Cookie: authCookie },
@@ -170,7 +166,6 @@ describe('Urutan 7 (F2) — Log Aksi: Batalkan dan Pulihkan Generik', () => {
     expect(notLatest.status).toBe(409);
     expect((await notLatest.json()).error.code).toBe('NOT_LATEST_ACTION');
 
-    // GET /api/action-log harus menandai can_undo = false pada createLogId dan can_undo = true ("Pulihkan") pada delLogId
     const listBody = await (
       await fetch(`${baseUrl}/api/action-log?limit=20&entity=transaction`, {
         headers: { Cookie: authCookie },
@@ -182,7 +177,6 @@ describe('Urutan 7 (F2) — Log Aksi: Batalkan dan Pulihkan Generik', () => {
     expect(delItem.can_undo).toBe(true);
     expect(delItem.undo_label).toBe('Pulihkan');
 
-    // Pulihkan baris delete
     const restoreRes = await fetch(`${baseUrl}/api/action-log/${delLogId}/undo`, {
       method: 'POST',
       headers: { Cookie: authCookie },
@@ -211,7 +205,6 @@ describe('Urutan 7 (F2) — Log Aksi: Batalkan dan Pulihkan Generik', () => {
     );
     const updLogId = Number(updLogRes.rows[0].id);
 
-    // Sisipkan kunci tak dikenal / injeksi berbahaya ke before_data
     const poisonedBefore = {
       ...(updLogRes.rows[0].before_data || {}),
       is_admin: true,
@@ -286,7 +279,6 @@ describe('Urutan 7 (F2) — Log Aksi: Batalkan dan Pulihkan Generik', () => {
     });
     expect(res.status).toBe(200);
 
-    // Setelah tx keluar 40rb di-undo, main_opening periode 2016-02 harus otomatis di-recompute menjadi 0
     const p2After = await pool.query('SELECT main_opening FROM periods WHERE id = $1', [p2.id]);
     expect(Number(p2After.rows[0].main_opening)).toBe(0);
   });

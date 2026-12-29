@@ -1,8 +1,3 @@
-/**
- * Penangan Perintah Cepat Berbasis Regex (Fast-path tanpa AI).
- * Sesuai prd.md §8.8, §11 dan 02-fase2-keuangan-inti.md.
- */
-
 import { pool } from '../db/pool.js';
 import { ensureCurrentPeriod, getMainBalance, getTotalMoney } from '../services/periods.js';
 import { getPocketBalances, setRolloverMode, getPocketByName } from '../services/pockets.js';
@@ -11,11 +6,6 @@ import { learnFromCorrection } from '../services/categories.js';
 import { formatRupiah, parseRupiah } from '../utils/rupiah.js';
 import { nowWib, formatWib } from '../utils/time.js';
 
-/**
- * Format detik menjadi teks waktu ringkas.
- * @param {number} seconds
- * @returns {string}
- */
 function formatUptime(seconds) {
   const sec = Math.floor(seconds);
   const h = Math.floor(sec / 3600);
@@ -30,25 +20,16 @@ function formatUptime(seconds) {
   return parts.join(' ');
 }
 
-/**
- * Memeriksa dan mengeksekusi perintah cepat berbasis regex (fast-path tanpa AI).
- * @param {string} text
- * @param {object} [context={}]
- * @param {string|null} [context.quotedStanzaId]
- * @returns {Promise<string|null>} Balasan teks atau null jika bukan perintah regex
- */
 export async function handleRegexCommand(text, context = {}) {
   if (!text || typeof text !== 'string') return null;
   const raw = text.trim();
   const normalized = raw.toLowerCase();
 
-  // 1. Perintah: ping
   if (normalized === 'ping') {
     const uptimeStr = formatUptime(process.uptime());
     return `pong 🏓\nUptime: ${uptimeStr}`;
   }
 
-  // 2. Perintah: reset
   if (normalized === 'reset') {
     try {
       await pool.query('DELETE FROM chat_history');
@@ -58,7 +39,6 @@ export async function handleRegexCommand(text, context = {}) {
     }
   }
 
-  // 3. Perintah: bantuan atau menu
   if (normalized === 'bantuan' || normalized === 'menu') {
     return (
       `*Halo! Aku AsPri (Asisten Pribadi)* 🤖\n\n` +
@@ -84,7 +64,6 @@ export async function handleRegexCommand(text, context = {}) {
     );
   }
 
-  // 4. Perintah: saldo atau kantong
   if (normalized === 'saldo' || normalized === 'kantong' || normalized === 'cek saldo') {
     const currentPeriod = await ensureCurrentPeriod();
     const mainBal = await getMainBalance(currentPeriod.id);
@@ -106,7 +85,6 @@ export async function handleRegexCommand(text, context = {}) {
     );
   }
 
-  // 4b. Perintah: jadwal atau agenda
   if (normalized === 'jadwal' || normalized === 'agenda') {
     const evRes = await pool.query(
       `SELECT title, starts_at, kind, status
@@ -131,7 +109,6 @@ export async function handleRegexCommand(text, context = {}) {
     return lines.join('\n');
   }
 
-  // 4c. Perintah: hari ini
   if (normalized === 'hari ini' || normalized === 'today') {
     const dt = nowWib();
     const today = dt.toFormat('yyyy-MM-dd');
@@ -188,7 +165,6 @@ export async function handleRegexCommand(text, context = {}) {
     return lines.join('\n');
   }
 
-  // 5. Perintah: batal / undo / hapus yang tadi
   if (
     normalized === 'batal' ||
     normalized === 'undo' ||
@@ -231,7 +207,6 @@ export async function handleRegexCommand(text, context = {}) {
     }
   }
 
-  // 6. Perintah: ralat jadi X
   const ralatMatch = normalized.match(/^ralat\s+(?:jadi\s+)?(.+)$/i);
   if (ralatMatch) {
     const targetAmountStr = ralatMatch[1].trim();
@@ -252,7 +227,6 @@ export async function handleRegexCommand(text, context = {}) {
     }
   }
 
-  // 7. Perintah: ubah kategori jadi X
   const ubahKatMatch = normalized.match(/^ubah\s+kategori\s+(?:jadi\s+)?(.+)$/i);
   if (ubahKatMatch) {
     const targetCat = ubahKatMatch[1].trim();
@@ -271,7 +245,6 @@ export async function handleRegexCommand(text, context = {}) {
         pocketId: cat.default_pocket_id,
       });
 
-      // Belajar dari koreksi pengguna (Fase 3 Checkpoint A & prd.md §8.9)
       const noteToLearn = updated.note || previous?.note;
       if (noteToLearn) {
         await learnFromCorrection({ text: noteToLearn, categoryId: cat.id });
@@ -283,7 +256,6 @@ export async function handleRegexCommand(text, context = {}) {
     }
   }
 
-  // 8. Perintah: rollover <kantong> dibawa / balik
   const rolloverMatch = normalized.match(/^rollover\s+(.+?)\s+(dibawa|balik(?:\s+ke\s+utama)?)$/i);
   if (rolloverMatch) {
     const pocketName = rolloverMatch[1].trim();

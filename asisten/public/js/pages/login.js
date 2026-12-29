@@ -1,12 +1,3 @@
-/**
- * Halaman Login (#/login) — mengikuti 14-login.desktop.svg, design-system.md, dan rules.md.
- * Tanpa kerangka top bar & rail. Tanpa AutoAnimate.
- * Catatan keputusan pemilik:
- * - Checkbox "Ingat saya di perangkat ini" hanya menyimpan email terakhir di localStorage
- *   (masa cookie JWT tetap 12 jam sesuai PRD §16).
- * - Kotak "Dilindungi Cloudflare Access" tampil statis sesuai SVG.
- */
-
 import { api } from '../api.js';
 import { state, bus, showToast } from '../state.js';
 import { el, icon } from '../utils/dom.js';
@@ -40,7 +31,7 @@ function writeSavedEmail(email, shouldRemember) {
       window.localStorage.removeItem(LAST_EMAIL_KEY);
     }
   } catch {
-    // Abaikan jika localStorage tidak tersedia
+
   }
 }
 
@@ -247,7 +238,6 @@ export async function mount(container) {
 
   container.appendChild(screen);
 
-  // Fokus otomatis ke kolom kosong pertama
   requestAnimationFrame(() => {
     if (aborted) return;
     if (savedEmail) {

@@ -1,8 +1,3 @@
-/**
- * Service Hutang & Piutang (Fase 6 — Checkpoint 6B).
- * Sesuai prd.md §8.12, §9.3, §13.4 dan 06-fase6-fitur-lanjutan.md.
- */
-
 import { pool } from '../db/pool.js';
 import { addTransaction } from './transactions.js';
 import { logger } from '../utils/logger.js';
@@ -12,21 +7,6 @@ function safeJson(obj) {
   return JSON.stringify(obj, (_k, v) => (typeof v === 'bigint' ? v.toString() : v));
 }
 
-/**
- * Mencatat hutang atau piutang baru.
- * Secara default TIDAK mengubah saldo kantong (affect_balance = false).
- * @param {object} params
- * @param {string} params.person Nama pihak terkait
- * @param {'hutang'|'piutang'} params.direction 'hutang' (saya berhutang) atau 'piutang' (orang lain berhutang ke saya)
- * @param {number|bigint} params.amount Nominal
- * @param {string} [params.dueDate] Format YYYY-MM-DD
- * @param {boolean} [params.affectBalance=false] Apakah membuat transaksi di keuangan
- * @param {number} [params.pocketId] Kantong terkait jika affectBalance=true
- * @param {string} [params.note] Catatan tambahan
- * @param {string} [params.botReplyId]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function addDebt(params, client = pool) {
   const {
     person,
@@ -52,7 +32,6 @@ export async function addDebt(params, client = pool) {
     throw new Error('Nominal hutang/piutang harus lebih besar dari 0.');
   }
 
-  // 1. Simpan ke tabel debts
   const insertRes = await client.query(
     `INSERT INTO debts (
        person, direction, amount, paid_amount, due_date, status,
@@ -71,9 +50,6 @@ export async function addDebt(params, client = pool) {
   );
   const debt = insertRes.rows[0];
 
-  // 2. Jika affectBalance = true, buat transaksi keuangan
-  // - Hutang: Saya menerima pinjaman -> Uang Masuk
-  // - Piutang: Saya meminjamkan uang -> Uang Keluar
   let tx = null;
   if (affectBalance) {
     const txType = direction === 'hutang' ? 'masuk' : 'keluar';
@@ -91,7 +67,6 @@ export async function addDebt(params, client = pool) {
     );
   }
 
-  // 3. Catat di action_log untuk audit & undo
   await client.query(
     `INSERT INTO action_log (entity, entity_id, action, after_data, bot_reply_id)
      VALUES ('debt', $1, 'create', $2, $3)`,
@@ -106,18 +81,6 @@ export async function addDebt(params, client = pool) {
   };
 }
 
-/**
- * Mencatat pembayaran/pelunasan hutang atau piutang (sebagian atau penuh).
- * @param {object} params
- * @param {number} [params.id] ID hutang/piutang
- * @param {string} [params.person] Nama pihak jika ID tidak disediakan
- * @param {number|bigint} params.amount Nominal pembayaran
- * @param {boolean} [params.affectBalance=false] Apakah membuat transaksi
- * @param {number} [params.pocketId] Kantong jika affectBalance=true
- * @param {string} [params.botReplyId]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function payDebt(params, client = pool) {
   const {
     id,
@@ -133,7 +96,6 @@ export async function payDebt(params, client = pool) {
     throw new Error('Nominal pembayaran harus lebih besar dari 0.');
   }
 
-  // 1. Cari data debt yang masih open
   let debt;
   if (id) {
     const res = await client.query(
@@ -169,7 +131,6 @@ export async function payDebt(params, client = pool) {
   const isPaidOff = newPaid >= totalAmount;
   const newStatus = isPaidOff ? 'paid' : 'open';
 
-  // 2. Perbarui baris di tabel debts
   const updateRes = await client.query(
     `UPDATE debts
      SET paid_amount = $1,
@@ -180,9 +141,6 @@ export async function payDebt(params, client = pool) {
   );
   const updatedDebt = updateRes.rows[0];
 
-  // 3. Jika affectBalance = true, buat transaksi keuangan
-  // - Pembayaran Hutang (saya bayar ke orang): Uang Keluar
-  // - Pembayaran Piutang (orang bayar ke saya): Uang Masuk
   let tx = null;
   if (affectBalance) {
     const txType = debt.direction === 'hutang' ? 'keluar' : 'masuk';
@@ -200,7 +158,6 @@ export async function payDebt(params, client = pool) {
     );
   }
 
-  // 4. Catat di action_log untuk audit & undo
   await client.query(
     `INSERT INTO action_log (entity, entity_id, action, before_data, after_data, bot_reply_id)
      VALUES ('debt', $1, 'update', $2, $3, $4)`,
@@ -223,18 +180,6 @@ export async function payDebt(params, client = pool) {
   };
 }
 
-/**
- * Mengambil daftar hutang/piutang dengan filter dan pagination.
- * @param {object} [filter]
- * @param {'hutang'|'piutang'} [filter.direction]
- * @param {'open'|'paid'|'all'} [filter.status='all']
- * @param {string} [filter.person]
- * @param {string} [filter.q]
- * @param {number} [filter.page=1]
- * @param {number} [filter.limit=50]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function getDebts(filter = {}, client = pool) {
   const {
     direction,
@@ -271,14 +216,12 @@ export async function getDebts(filter = {}, client = pool) {
 
   const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
-  // Hitung total baris
   const countRes = await client.query(
     `SELECT COUNT(id)::int AS total FROM debts ${whereClause}`,
     values
   );
   const total = countRes.rows[0]?.total || 0;
 
-  // Ringkasan saldo hutang & piutang aktif (open) beserta stat kartu dashboard
   const summaryRes = await client.query(
     `WITH today_wib AS (
        SELECT (now() AT TIME ZONE 'Asia/Jakarta')::date AS d
@@ -367,12 +310,6 @@ export async function getDebts(filter = {}, client = pool) {
   };
 }
 
-/**
- * Mengambil hutang/piutang berdasarkan ID.
- * @param {number} id
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function getDebtById(id, client = pool) {
   const res = await client.query(
     `SELECT * FROM debts WHERE id = $1 AND deleted_at IS NULL`,
@@ -390,14 +327,6 @@ export async function getDebtById(id, client = pool) {
   };
 }
 
-/**
- * Memperbarui data hutang/piutang.
- * @param {number} id
- * @param {object} updates
- * @param {object} [meta]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function updateDebt(id, updates, meta = {}, client = pool) {
   const oldDebt = await getDebtById(id, client);
   const allowed = ['person', 'amount', 'due_date', 'note', 'status'];
@@ -436,13 +365,6 @@ export async function updateDebt(id, updates, meta = {}, client = pool) {
   };
 }
 
-/**
- * Soft delete data hutang/piutang.
- * @param {number} id
- * @param {object} [meta]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function deleteDebt(id, meta = {}, client = pool) {
   const oldDebt = await getDebtById(id, client);
   const res = await client.query(
@@ -460,12 +382,6 @@ export async function deleteDebt(id, meta = {}, client = pool) {
   return deleted;
 }
 
-/**
- * Ambil hutang/piutang yang mendekati atau melewati jatuh tempo untuk notifikasi/pengingat.
- * @param {number} [daysAhead=3]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object[]>}
- */
 export async function getDueDebts(daysAhead = 3, client = pool) {
   const res = await client.query(
     `SELECT *

@@ -52,7 +52,6 @@ export async function createAdmin(emailInput, passwordInput) {
   return res.rows[0];
 }
 
-// Jika dijalankan langsung dari CLI
 if (process.argv[1] && process.argv[1].endsWith('create-admin.js')) {
   const args = process.argv.slice(2);
   let cliEmail = null;
@@ -74,4 +73,3 @@ if (process.argv[1] && process.argv[1].endsWith('create-admin.js')) {
       pool.end().finally(() => process.exit(1));
     });
 }
-

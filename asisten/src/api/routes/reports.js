@@ -15,7 +15,6 @@ import { listGoals } from '../../services/goals.js';
 export const reportsRouter = Router();
 export const exportRouter = Router();
 
-// GET /api/reports/by-category?from=&to=&range=
 reportsRouter.get('/by-category', async (req, res) => {
   try {
     const from = req.query.from;
@@ -31,7 +30,6 @@ reportsRouter.get('/by-category', async (req, res) => {
   }
 });
 
-// GET /api/reports/progress
 reportsRouter.get('/progress', async (req, res) => {
   try {
     const period = await ensureCurrentPeriod();
@@ -69,7 +67,6 @@ reportsRouter.get('/progress', async (req, res) => {
   }
 });
 
-// GET /api/reports/trend?months=6
 reportsRouter.get('/trend', async (req, res) => {
   try {
     const months = Math.min(Math.max(Number(req.query.months) || 6, 1), 24);
@@ -98,7 +95,6 @@ reportsRouter.get('/trend', async (req, res) => {
   }
 });
 
-// GET /api/reports/monthly?period=YYYY-MM
 reportsRouter.get('/monthly', async (req, res) => {
   try {
     let year, month;
@@ -125,7 +121,6 @@ const overviewQuerySchema = z.object({
     .optional(),
 });
 
-// GET /api/reports/overview?range=this_month|3m|6m|year&anchor=YYYY-MM
 reportsRouter.get('/overview', async (req, res) => {
   const parsed = overviewQuerySchema.safeParse(req.query);
   if (!parsed.success) {
@@ -156,7 +151,6 @@ const balanceTrendQuerySchema = z.object({
     .optional(),
 });
 
-// GET /api/reports/balance-trend?period=YYYY-MM
 reportsRouter.get('/balance-trend', async (req, res) => {
   const parsed = balanceTrendQuerySchema.safeParse(req.query);
   if (!parsed.success) {
@@ -180,7 +174,6 @@ reportsRouter.get('/balance-trend', async (req, res) => {
   }
 });
 
-// GET /api/reports/week-compare
 reportsRouter.get('/week-compare', async (req, res) => {
   try {
     const data = await getWeekCompare();
@@ -202,7 +195,6 @@ function escapeCsvField(field) {
   return str;
 }
 
-// GET /api/export/transactions.csv?from=&to=
 exportRouter.get('/transactions.csv', async (req, res) => {
   try {
     const from = req.query.from;
@@ -235,7 +227,6 @@ exportRouter.get('/transactions.csv', async (req, res) => {
 
     const result = await pool.query(query, values);
 
-    // CSV UTF-8 BOM
     const BOM = '\uFEFF';
     const headers = ['ID', 'Tanggal', 'Tipe', 'Nominal', 'Kategori', 'Kantong', 'Catatan', 'Sumber'];
     const rows = [headers.join(',')];

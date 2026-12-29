@@ -113,7 +113,6 @@ describe('Urutan 10 (F5b) — Pengaturan: Model Teks dan AI', () => {
     expect(putBody.data.rpm_limit).toBe(10);
     expect(putBody.data.zdr_confirmed).toBe(true);
 
-    // Uji rate limiter memakai rpm_limit = 10 secara langsung
     expect(await getAiRpmLimit()).toBe(10);
     resetRateLimiterForTest();
     const originalFetch = global.fetch;
@@ -131,7 +130,7 @@ describe('Urutan 10 (F5b) — Pengaturan: Model Teks dan AI', () => {
       for (let i = 0; i < 10; i++) {
         await chatCompletion({ messages: [{ role: 'user', content: 'hi' }] });
       }
-      // Panggilan ke-11 dalam 1 menit langsung tertahan oleh pembatas 10 RPM
+
       await expect(
         chatCompletion({ messages: [{ role: 'user', content: 'hi 11' }] })
       ).rejects.toThrow(/RATE_LIMITED/);

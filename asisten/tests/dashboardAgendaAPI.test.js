@@ -11,16 +11,14 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
   const testPassword = 'PasswordAgenda123!';
 
   beforeAll(async () => {
-    // 1. Bersihkan sisa data uji terdahulu
+
     await pool.query("DELETE FROM events WHERE title LIKE 'TEST_AGENDA_%'");
     await pool.query("DELETE FROM notes WHERE content LIKE 'TEST_NOTE_%'");
     await pool.query("DELETE FROM category_rules WHERE keyword LIKE 'test_kw_%'");
     await pool.query("DELETE FROM categories WHERE name LIKE 'TEST_CAT_%'");
 
-    // 2. Buat akun admin uji
     await createAdmin(testEmail, testPassword);
 
-    // 3. Jalankan server di port acak (0)
     const app = createServer();
     await new Promise((resolve) => {
       server = app.listen(0, '127.0.0.1', () => {
@@ -30,7 +28,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
       });
     });
 
-    // 4. Login untuk mendapatkan auth cookie
     const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -43,7 +40,7 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     if (server) {
       await new Promise((resolve) => server.close(resolve));
     }
-    // Bersihkan data uji
+
     await pool.query('DELETE FROM admin_users WHERE email = $1', [testEmail]);
     await pool.query("DELETE FROM events WHERE title LIKE 'TEST_AGENDA_%'");
     await pool.query("DELETE FROM notes WHERE content LIKE 'TEST_NOTE_%'");
@@ -75,7 +72,7 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
   });
 
   it('2. Events & Tasks: CRUD, complete task, soft-delete, dan restore', async () => {
-    // 2.1 Tambah Event
+
     const eventRes = await fetch(`${baseUrl}/api/events`, {
       method: 'POST',
       headers: {
@@ -96,7 +93,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     expect(eventBody.data.title).toBe('TEST_AGENDA_Rapat Tim');
     const eventId = eventBody.data.id;
 
-    // 2.2 Tambah Task
     const taskRes = await fetch(`${baseUrl}/api/events`, {
       method: 'POST',
       headers: {
@@ -115,7 +111,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     expect(taskBody.ok).toBe(true);
     const taskId = taskBody.data.id;
 
-    // 2.3 List events
     const listRes = await fetch(`${baseUrl}/api/events?kind=task`, {
       headers: { Cookie: authCookie },
     });
@@ -124,7 +119,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     expect(listBody.ok).toBe(true);
     expect(listBody.data.some((e) => e.id === taskId)).toBe(true);
 
-    // 2.4 Selesaikan Task
     const completeRes = await fetch(`${baseUrl}/api/events/${taskId}/complete`, {
       method: 'POST',
       headers: { Cookie: authCookie, Origin: baseUrl },
@@ -133,7 +127,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     const completeBody = await completeRes.json();
     expect(completeBody.data.status).toBe('done');
 
-    // 2.5 Update Event
     const patchRes = await fetch(`${baseUrl}/api/events/${eventId}`, {
       method: 'PATCH',
       headers: {
@@ -149,21 +142,18 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     const patchBody = await patchRes.json();
     expect(patchBody.data.title).toBe('TEST_AGENDA_Rapat Tim Diubah');
 
-    // 2.6 Soft delete event
     const delRes = await fetch(`${baseUrl}/api/events/${eventId}`, {
       method: 'DELETE',
       headers: { Cookie: authCookie, Origin: baseUrl },
     });
     expect(delRes.status).toBe(200);
 
-    // Pastikan tidak muncul di list biasa
     const listAfterDel = await fetch(`${baseUrl}/api/events`, {
       headers: { Cookie: authCookie },
     });
     const listAfterDelBody = await listAfterDel.json();
     expect(listAfterDelBody.data.some((e) => e.id === eventId)).toBe(false);
 
-    // 2.7 Restore event
     const restoreRes = await fetch(`${baseUrl}/api/events/${eventId}/restore`, {
       method: 'POST',
       headers: { Cookie: authCookie, Origin: baseUrl },
@@ -174,7 +164,7 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
   });
 
   it('3. Notes: CRUD, pencarian q, soft delete, dan restore', async () => {
-    // 3.1 Tambah catatan
+
     const postRes = await fetch(`${baseUrl}/api/notes`, {
       method: 'POST',
       headers: {
@@ -192,7 +182,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     expect(postBody.ok).toBe(true);
     const noteId = postBody.data.id;
 
-    // 3.2 List & pencarian catatan
     const searchRes = await fetch(`${baseUrl}/api/notes?q=asisten`, {
       headers: { Cookie: authCookie },
     });
@@ -201,7 +190,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     expect(searchBody.ok).toBe(true);
     expect(searchBody.data.some((n) => n.id === noteId)).toBe(true);
 
-    // 3.3 Update catatan
     const patchRes = await fetch(`${baseUrl}/api/notes/${noteId}`, {
       method: 'PATCH',
       headers: {
@@ -217,14 +205,12 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     const patchBody = await patchRes.json();
     expect(patchBody.data.content).toBe('TEST_NOTE_Ide fitur baru asisten cerdas revisi');
 
-    // 3.4 Soft delete
     const delRes = await fetch(`${baseUrl}/api/notes/${noteId}`, {
       method: 'DELETE',
       headers: { Cookie: authCookie, Origin: baseUrl },
     });
     expect(delRes.status).toBe(200);
 
-    // 3.5 Restore
     const restoreRes = await fetch(`${baseUrl}/api/notes/${noteId}/restore`, {
       method: 'POST',
       headers: { Cookie: authCookie, Origin: baseUrl },
@@ -235,7 +221,7 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
   });
 
   it('4. Categories & Category Rules: CRUD kategori dan aturan kata kunci', async () => {
-    // 4.1 Tambah Kategori
+
     const catRes = await fetch(`${baseUrl}/api/categories`, {
       method: 'POST',
       headers: {
@@ -253,7 +239,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     expect(catBody.ok).toBe(true);
     const catId = catBody.data.id;
 
-    // 4.2 Update Kategori
     const patchCatRes = await fetch(`${baseUrl}/api/categories/${catId}`, {
       method: 'PATCH',
       headers: {
@@ -269,7 +254,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     const patchCatBody = await patchCatRes.json();
     expect(patchCatBody.data.name).toBe('TEST_CAT_Langganan_Updated');
 
-    // 4.3 Tambah Aturan Kategori
     const ruleRes = await fetch(`${baseUrl}/api/category-rules`, {
       method: 'POST',
       headers: {
@@ -288,7 +272,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     expect(ruleBody.ok).toBe(true);
     const ruleId = ruleBody.data.id;
 
-    // 4.4 List Rules
     const listRulesRes = await fetch(`${baseUrl}/api/category-rules?categoryId=${catId}`, {
       headers: { Cookie: authCookie },
     });
@@ -296,14 +279,12 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     const listRulesBody = await listRulesRes.json();
     expect(listRulesBody.data.some((r) => r.id === ruleId)).toBe(true);
 
-    // 4.5 Delete Rule
     const delRuleRes = await fetch(`${baseUrl}/api/category-rules/${ruleId}`, {
       method: 'DELETE',
       headers: { Cookie: authCookie, Origin: baseUrl },
     });
     expect(delRuleRes.status).toBe(200);
 
-    // 4.6 Delete Category
     const delCatRes = await fetch(`${baseUrl}/api/categories/${catId}`, {
       method: 'DELETE',
       headers: { Cookie: authCookie, Origin: baseUrl },
@@ -312,7 +293,7 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
   });
 
   it('5. Bot API: status, proteksi QR (404 bila tidak pairing), dan restart', async () => {
-    // 5.1 Status Bot
+
     const statusRes = await fetch(`${baseUrl}/api/bot/status`, {
       headers: { Cookie: authCookie },
     });
@@ -322,7 +303,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     expect(statusBody.data).toHaveProperty('state');
     expect(statusBody.data).toHaveProperty('droppedCount');
 
-    // 5.2 QR Bot (Harus 404 jika bot belum dalam sesi pairing qr_ready)
     const qrRes = await fetch(`${baseUrl}/api/bot/qr`, {
       headers: { Cookie: authCookie },
     });
@@ -333,7 +313,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
       expect(qrBody.error.code).toBe('QR_NOT_READY');
     }
 
-    // 5.3 Restart Bot
     const restartRes = await fetch(`${baseUrl}/api/bot/restart`, {
       method: 'POST',
       headers: { Cookie: authCookie, Origin: baseUrl },
@@ -344,7 +323,7 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
   });
 
   it('6. Logs & Pending Actions API: action-log, ai-usage, pending', async () => {
-    // 6.1 Action Log
+
     const logRes = await fetch(`${baseUrl}/api/action-log?limit=10`, {
       headers: { Cookie: authCookie },
     });
@@ -353,7 +332,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     expect(logBody.ok).toBe(true);
     expect(Array.isArray(logBody.data)).toBe(true);
 
-    // 6.2 AI Usage
     const usageRes = await fetch(`${baseUrl}/api/ai-usage?days=7`, {
       headers: { Cookie: authCookie },
     });
@@ -365,7 +343,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     expect(usageBody.data).toHaveProperty('by_purpose');
     expect(usageBody.data).toHaveProperty('recent_errors');
 
-    // 6.3 Pending Actions
     const pendingRes = await fetch(`${baseUrl}/api/pending`, {
       headers: { Cookie: authCookie },
     });
@@ -376,7 +353,7 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
   });
 
   it('7. Settings API: read dan update konfigurasi sistem', async () => {
-    // 7.1 Baca settings
+
     const getRes = await fetch(`${baseUrl}/api/settings`, {
       headers: { Cookie: authCookie },
     });
@@ -385,7 +362,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     expect(getBody.ok).toBe(true);
     expect(getBody.data).toHaveProperty('settings');
 
-    // 7.2 Update settings
     const updateRes = await fetch(`${baseUrl}/api/settings`, {
       method: 'PUT',
       headers: {
@@ -402,7 +378,6 @@ describe('Checkpoint D — API Agenda, Kategori, Bot, Log, dan Settings', () => 
     expect(updateBody.ok).toBe(true);
     expect(updateBody.data.test_setting_key).toBe('test_value_123');
 
-    // Bersihkan setting uji
     await pool.query("DELETE FROM settings WHERE key = 'test_setting_key'");
   });
 });

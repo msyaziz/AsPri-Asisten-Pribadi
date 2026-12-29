@@ -9,7 +9,6 @@ import { ensureCurrentPeriod, ensurePeriod } from '../../services/periods.js';
 
 const router = Router();
 
-// GET /api/transfers
 router.get('/', async (req, res) => {
   try {
     const filter = {
@@ -36,7 +35,6 @@ const createTransferSchema = z.object({
   periodId: z.coerce.number().optional(),
 });
 
-// POST /api/transfers
 router.post('/', async (req, res) => {
   const parsed = createTransferSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -50,7 +48,7 @@ router.post('/', async (req, res) => {
   }
 
   try {
-    // Jika periodId tidak dikirim, gunakan periode berjalan
+
     let periodId = parsed.data.periodId;
     if (!periodId) {
       const curPeriod = await ensureCurrentPeriod();
@@ -70,7 +68,6 @@ router.post('/', async (req, res) => {
   }
 });
 
-// DELETE /api/transfers/:id
 router.delete('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {
@@ -92,4 +89,3 @@ router.delete('/:id', async (req, res) => {
 });
 
 export default router;
-

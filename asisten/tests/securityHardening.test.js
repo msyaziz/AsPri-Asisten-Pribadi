@@ -187,10 +187,8 @@ describe('Checkpoint 7B — Keamanan Kode, Audit Rahasia & Pengerasan (Security 
       const res = await fetch(`${baseUrl}/api/health`);
       expect(res.status).toBe(200);
 
-      // X-Content-Type-Options: nosniff
       expect(res.headers.get('x-content-type-options')).toBe('nosniff');
 
-      // CSP header
       const csp = res.headers.get('content-security-policy');
       expect(csp).toBeDefined();
       expect(csp).toContain("default-src 'self'");

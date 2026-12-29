@@ -13,7 +13,6 @@ import { changePassword } from '../../services/auth.js';
 
 const router = Router();
 
-// Rate limit login: 5 percobaan per 15 menit per IP
 export const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
@@ -75,7 +74,6 @@ router.post('/login', loginLimiter, async (req, res) => {
       });
     }
 
-    // Perbarui last_login_at
     await pool.query('UPDATE admin_users SET last_login_at = now() WHERE id = $1', [user.id]);
 
     const token = signAuthToken({ id: user.id, email: user.email });
@@ -123,7 +121,6 @@ router.get('/me', requireAuth, (req, res) => {
   });
 });
 
-// Rate limit ganti sandi: 5 percobaan per 15 menit per IP (F5a)
 export const changePasswordLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
@@ -151,7 +148,6 @@ const changePasswordSchema = z
     path: ['new_password'],
   });
 
-// POST /api/auth/password (F5a)
 router.post('/password', requireAuth, changePasswordLimiter, async (req, res) => {
   const parsed = changePasswordSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -202,4 +198,3 @@ router.post('/password', requireAuth, changePasswordLimiter, async (req, res) =>
 });
 
 export default router;
-

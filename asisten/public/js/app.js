@@ -1,14 +1,8 @@
-/**
- * Bootstrap Aplikasi (rules.md §2–§3).
- * Tahap ini HANYA mendaftarkan halaman Dashboard (#/).
- */
-
 import { registerRoute, initRouter } from './router.js';
 import { state, checkAuth, bus } from './state.js';
 import { initShell, startShellPolling, stopShellPolling } from './shell.js';
 import { initScroll } from './utils/scroll.js';
 
-// Daftarkan halaman yang sudah dibangun
 registerRoute('', () => import('./pages/beranda.js'));
 registerRoute('login', () => import('./pages/login.js'));
 registerRoute('transaksi', () => import('./pages/transaksi.js'));

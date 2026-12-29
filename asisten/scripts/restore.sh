@@ -1,19 +1,10 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# Skrip Restore Database & Berkas (Fase 7 - Checkpoint 7A)
-# Sesuai prd.md §18 dan 07-fase7-hardening-ops.md.
-#
-# Penggunaan:
-#   ./scripts/restore.sh <file_backup.tar.gz> [target_database]
-#   Target default: asisten_restore_test
-# ==============================================================================
 
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 PROJECT_DIR=$(cd "$SCRIPT_DIR/.." && pwd)
 
-# 1. Validasi argumen
 if [ $# -lt 1 ]; then
   echo "Penggunaan: $0 <file_backup.tar.gz> [target_database]"
   echo "Contoh: $0 data/backups/daily/asisten_backup_XXXX.tar.gz asisten_restore_test"
@@ -28,7 +19,6 @@ if [ ! -f "$BACKUP_FILE" ]; then
   exit 1
 fi
 
-# 2. Muat environment dari .env
 if [ -f "$PROJECT_DIR/.env" ]; then
   set -a
   source <(grep -v '^#' "$PROJECT_DIR/.env" | grep -v '^\s*$' || true)
@@ -54,7 +44,6 @@ DB_PORT="${DB_PORT:-5432}"
 
 echo "[INFO] [$(date +"%Y-%m-%d %H:%M:%S")] Memulai restore dari $BACKUP_FILE ke target database: $TARGET_DB..."
 
-# 3. Ekstrak arsip ke folder sementara
 TMP_RESTORE=$(mktemp -d -t asisten_restore_XXXXXX)
 trap 'rm -rf "$TMP_RESTORE"' EXIT
 
@@ -65,7 +54,6 @@ if [ ! -f "$TMP_RESTORE/database.dump" ]; then
   exit 1
 fi
 
-# 4. Buat ulang database target (drop & create)
 echo "[INFO] Menyiapkan database target: $TARGET_DB..."
 if command -v psql >/dev/null 2>&1; then
   PGPASSWORD="${DB_PASS:-}" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d postgres -c "DROP DATABASE IF EXISTS $TARGET_DB;" -c "CREATE DATABASE $TARGET_DB;"
@@ -76,7 +64,6 @@ else
   exit 1
 fi
 
-# 5. Restore database dump
 echo "[INFO] Melakukan pg_restore ke $TARGET_DB..."
 if command -v pg_restore >/dev/null 2>&1; then
   PGPASSWORD="${DB_PASS:-}" pg_restore -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$TARGET_DB" --no-owner "$TMP_RESTORE/database.dump" || true
@@ -86,7 +73,6 @@ fi
 
 echo "[SUCCESS] Restore database ke $TARGET_DB selesai."
 
-# 6. Tampilkan metadata jika ada
 if [ -f "$TMP_RESTORE/metadata.json" ]; then
   echo "[INFO] Metadata Backup:"
   cat "$TMP_RESTORE/metadata.json"

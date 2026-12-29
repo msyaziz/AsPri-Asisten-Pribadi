@@ -47,7 +47,6 @@ describe('Urutan 3 (F1) — Dashboard: tren saldo harian dan delta mingguan', ()
       if (r.name === 'Tabungan') pocketTabunganId = r.id;
     }
 
-    // Periode uji lampau (2017-11: 30 hari, main_opening = 1.000.000) & periode datar tanpa transaksi (2017-10)
     const pPast = await pool.query(
       `INSERT INTO periods (year, month, status, main_opening) VALUES (2017, 11, 'open', 1000000) RETURNING id`
     );
@@ -66,7 +65,6 @@ describe('Urutan 3 (F1) — Dashboard: tren saldo harian dan delta mingguan', ()
        ($1, $3, 50, 0, 300000)`,
       [periodPastId, pocketKebutuhanId, pocketTabunganId]
     );
-    // Opening total 2017-11 = 1.000.000 + 200.000 + 300.000 = 1.500.000
 
     const tx1 = await pool.query(
       `INSERT INTO transactions (period_id, type, amount, note, tx_date, source)
@@ -128,7 +126,7 @@ describe('Urutan 3 (F1) — Dashboard: tren saldo harian dan delta mingguan', ()
     const summaryBody = await summaryRes.json();
 
     const points = trendBody.data.points;
-    expect(points.length).toBe(30); // Nov 2017 = 30 hari (<= 31)
+    expect(points.length).toBe(30);
     expect(points[0]).toEqual({ date: '2017-11-01', total: 1500000 });
     expect(points.find((p) => p.date === '2017-11-05').total).toBe(3500000);
     expect(points.find((p) => p.date === '2017-11-10').total).toBe(3400000);
@@ -141,7 +139,6 @@ describe('Urutan 3 (F1) — Dashboard: tren saldo harian dan delta mingguan', ()
     const before = await getBalanceTrend('2017-11');
     const day20Before = before.points.find((p) => p.date === '2017-11-20').total;
 
-    // Transfer antar kantong tidak boleh mengubah total
     const tr = await pool.query(
       `INSERT INTO pocket_transfers (period_id, from_pocket_id, to_pocket_id, amount, note)
        VALUES ($1, $2, $3, 50000, 'Transfer netral F1') RETURNING id`,
@@ -152,7 +149,6 @@ describe('Urutan 3 (F1) — Dashboard: tren saldo harian dan delta mingguan', ()
     const afterTransfer = await getBalanceTrend('2017-11');
     expect(afterTransfer.points.find((p) => p.date === '2017-11-20').total).toBe(day20Before);
 
-    // Tambah transaksi keluar Rp 10.000
     const txDrop = await pool.query(
       `INSERT INTO transactions (period_id, type, amount, note, tx_date, source)
        VALUES ($1, 'keluar', 10000, 'Test Turun 10rb', '2017-11-20', 'dashboard') RETURNING id`,
@@ -164,7 +160,6 @@ describe('Urutan 3 (F1) — Dashboard: tren saldo harian dan delta mingguan', ()
     const afterDrop = await getBalanceTrend('2017-11');
     expect(afterDrop.points.find((p) => p.date === '2017-11-20').total).toBe(day20Before - 10000);
 
-    // Soft delete -> kembali semula
     await pool.query('UPDATE transactions SET deleted_at = now() WHERE id = $1', [txDropId]);
     const afterRestore = await getBalanceTrend('2017-11');
     expect(afterRestore.points.find((p) => p.date === '2017-11-20').total).toBe(day20Before);
@@ -181,8 +176,7 @@ describe('Urutan 3 (F1) — Dashboard: tren saldo harian dan delta mingguan', ()
   });
 
   it('5. week-compare membandingkan Senin..hari ini vs rentang sama minggu lalu, previous=0 -> delta_pct: null', async () => {
-    // Kasus previous = 0 (pada minggu setelah 2017-11-10 -> minggu 2017-11-13..2017-11-19 vs 2017-11-06..2017-11-12)
-    // Di 2017-11-10 ada 100.000, jadi untuk minggu 2017-11-08 (Rabu) previous (2017-10-30..2017-11-01) = 0!
+
     const nov8 = DateTime.fromISO('2017-11-08T12:00:00+07:00');
     const zeroPrev = await getWeekCompare(nov8);
     expect(zeroPrev.previous).toBe(0);
@@ -190,7 +184,6 @@ describe('Urutan 3 (F1) — Dashboard: tren saldo harian dan delta mingguan', ()
     expect(zeroPrev.from).toBe('2017-11-06');
     expect(zeroPrev.to).toBe('2017-11-08');
 
-    // Kasus previous > 0: 2017-11-17 (Jumat, minggu 13..17) membandingkan vs 06..10 Nov (keluar 100.000 pada tgl 10)
     const txCurWeek = await pool.query(
       `INSERT INTO transactions (period_id, type, amount, note, tx_date, source)
        VALUES ($1, 'keluar', 80000, 'WeekCompare F1', '2017-11-15', 'dashboard') RETURNING id`,
@@ -206,7 +199,6 @@ describe('Urutan 3 (F1) — Dashboard: tren saldo harian dan delta mingguan', ()
     expect(cmp.from).toBe('2017-11-13');
     expect(cmp.to).toBe('2017-11-17');
 
-    // Endpoint HTTP merespons 200 dengan struktur lengkap
     const res = await fetch(`${baseUrl}/api/reports/week-compare`, {
       headers: { Cookie: authCookie },
     });

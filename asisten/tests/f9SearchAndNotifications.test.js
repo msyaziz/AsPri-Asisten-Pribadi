@@ -46,7 +46,6 @@ describe('Urutan 11 (F9) — Top Bar: Cari Global dan Notifikasi', () => {
     const todayStr = dt.toFormat('yyyy-MM-dd');
     const oldDateStr = dt.minus({ months: 14 }).toFormat('yyyy-MM-dd');
 
-    // Data F9 pencarian
     const t1 = await pool.query(
       `INSERT INTO transactions (period_id, type, amount, note, tx_date, source)
        VALUES ($1, 'keluar', 18000, 'Kopi susu spesial F9', $2, 'dashboard') RETURNING id`,
@@ -205,13 +204,11 @@ describe('Urutan 11 (F9) — Top Bar: Cari Global dan Notifikasi', () => {
     expect(body.data.items.some((i) => i.id === `debt_due:${createdDebtIds[0]}`)).toBe(true);
     expect(body.data.items.some((i) => i.id === `task_due:${createdEventIds[0]}`)).toBe(true);
 
-    // count_only=1 hanya mengembalikan count
     const countOnlyBody = await (
       await fetch(`${baseUrl}/api/notifications?count_only=1`, { headers: { Cookie: authCookie } })
     ).json();
     expect(countOnlyBody.data).toEqual({ count: body.data.count });
 
-    // Konfirmasi pending & bayar bill -> notifikasi pending & bill_due hilang otomatis
     const conf = await confirmPending(pa.id, {}, { source: 'dashboard' });
     if (conf.result?.transaction_id) createdTxIds.push(conf.result.transaction_id);
 
@@ -226,7 +223,7 @@ describe('Urutan 11 (F9) — Top Bar: Cari Global dan Notifikasi', () => {
   });
 
   it('5. Rate limit pencarian: permintaan ke-31 dalam semenit -> 429 RATE_LIMITED', async () => {
-    // Beberapa request sudah dilakukan di test 1-3, lanjutkan sampai kena 429
+
     let got429 = false;
     for (let i = 0; i < 32; i++) {
       const r = await fetch(`${baseUrl}/api/search?q=kopi`, {

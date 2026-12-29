@@ -12,10 +12,9 @@ describe('Checkpoint E — Frontend Web Dashboard, Export CSV & Reports', () => 
   const testPassword = 'PasswordFe123!';
 
   beforeAll(async () => {
-    // 1. Buat admin
+
     await createAdmin(testEmail, testPassword);
 
-    // 2. Jalankan server
     const app = createServer();
     await new Promise((resolve) => {
       server = app.listen(0, '127.0.0.1', () => {
@@ -25,7 +24,6 @@ describe('Checkpoint E — Frontend Web Dashboard, Export CSV & Reports', () => 
       });
     });
 
-    // 3. Login
     const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -42,7 +40,7 @@ describe('Checkpoint E — Frontend Web Dashboard, Export CSV & Reports', () => 
   });
 
   it('1. Web Dashboard: index.html dan berkas statis publik dapat diakses dengan benar', async () => {
-    // 1.1 Root index.html
+
     const res = await fetch(`${baseUrl}/`);
     expect(res.status).toBe(200);
     const html = await res.text();
@@ -50,7 +48,6 @@ describe('Checkpoint E — Frontend Web Dashboard, Export CSV & Reports', () => 
     expect(html).toContain('id="app"');
     expect(html).toContain('src="/js/app.js"');
 
-    // 1.2 Core JS modules
     const modules = [
       '/js/app.js',
       '/js/router.js',
@@ -64,7 +61,6 @@ describe('Checkpoint E — Frontend Web Dashboard, Export CSV & Reports', () => 
       expect(modRes.headers.get('content-type')).toMatch(/javascript/);
     }
 
-    // 1.3 Semua 10 modul halaman SPA
     const pageModules = [
       '/js/pages/login.js',
       '/js/pages/beranda.js',
@@ -106,19 +102,18 @@ describe('Checkpoint E — Frontend Web Dashboard, Export CSV & Reports', () => 
 
     const arrayBuffer = await res.arrayBuffer();
     const bytes = new Uint8Array(arrayBuffer);
-    // Harus diawali oleh byte sequence UTF-8 BOM: 0xEF, 0xBB, 0xBF
+
     expect(bytes[0]).toBe(0xEF);
     expect(bytes[1]).toBe(0xBB);
     expect(bytes[2]).toBe(0xBF);
 
-    // Periksa header kolom CSV
     const csvText = new TextDecoder('utf-8').decode(bytes.slice(3));
     const firstLine = csvText.split('\r\n')[0];
     expect(firstLine).toBe('ID,Tanggal,Tipe,Nominal,Kategori,Kantong,Catatan,Sumber');
   });
 
   it('4. Reports API: endpoint laporan kategori, tren bulanan, dan ringkasan bulanan', async () => {
-    // 4.1 Laporan per kategori
+
     const catRes = await fetch(`${baseUrl}/api/reports/by-category`, {
       headers: { Cookie: authCookie },
     });
@@ -127,7 +122,6 @@ describe('Checkpoint E — Frontend Web Dashboard, Export CSV & Reports', () => 
     expect(catBody.ok).toBe(true);
     expect(catBody.data).toHaveProperty('byCategory');
 
-    // 4.2 Tren bulanan
     const trendRes = await fetch(`${baseUrl}/api/reports/trend?months=6`, {
       headers: { Cookie: authCookie },
     });
@@ -136,7 +130,6 @@ describe('Checkpoint E — Frontend Web Dashboard, Export CSV & Reports', () => 
     expect(trendBody.ok).toBe(true);
     expect(Array.isArray(trendBody.data)).toBe(true);
 
-    // 4.3 Laporan bulanan
     const monthlyRes = await fetch(`${baseUrl}/api/reports/monthly`, {
       headers: { Cookie: authCookie },
     });
@@ -147,12 +140,11 @@ describe('Checkpoint E — Frontend Web Dashboard, Export CSV & Reports', () => 
   });
 
   it('5. Formatting & Anti-XSS Utilities', () => {
-    // 5.1 Format Rupiah
+
     expect(formatRupiah(50000)).toMatch(/Rp\s*50\.000/);
     expect(formatRupiah(0)).toMatch(/Rp\s*0/);
     expect(formatRupiah(null)).toBe('Rp 0');
 
-    // 5.2 Anti-XSS (escapeHtml)
     const dangerousInput = '<script>alert("XSS")</script>&foo=\'bar\'';
     const escaped = escapeHtml(dangerousInput);
     expect(escaped).not.toContain('<script>');

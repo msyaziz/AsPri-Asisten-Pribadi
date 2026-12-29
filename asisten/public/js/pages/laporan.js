@@ -1,9 +1,3 @@
-/**
- * Halaman Laporan (#/laporan) — mengikuti 10-laporan.desktop.svg, design-system.md, dan rules.md.
- * Tidak menggunakan AutoAnimate (rules.md §3.3).
- * Seluruh teks dinamis dimasukkan lewat textContent (anti-XSS).
- */
-
 import { api } from '../api.js';
 import { state, showToast } from '../state.js';
 import { el, icon, iconChip } from '../utils/dom.js';
@@ -170,9 +164,6 @@ function buildSkeletonView() {
   );
 }
 
-/**
- * Plugin Chart.js untuk menggambar label nilai di atas setiap batang (dalam jutaan).
- */
 const barValueLabelPlugin = {
   id: 'lapBarValueLabels',
   afterDatasetsDraw(chart) {
@@ -202,7 +193,7 @@ export async function mount(container) {
   const currentMonthStr = todayStr.slice(0, 7);
 
   let anchor = state.selectedPeriod || currentMonthStr;
-  let range = 'this_month'; // 'this_month' | '3m' | '6m' | 'year'
+  let range = 'this_month';
   let aborted = false;
   let activeAbort = null;
   let barChart = null;
@@ -241,7 +232,6 @@ export async function mount(container) {
       api.get(`/api/reports/monthly?period=${anchor}`, { signal }),
     ];
 
-    // Saat 'Bulan ini' dipilih, grafik batang tetap menampilkan 6 bulan terakhir (keputusan pemilik: 1a)
     const needSixMonthTrend = range === 'this_month';
     if (needSixMonthTrend) {
       requests.push(api.get(`/api/reports/overview?range=6m&anchor=${anchor}`, { signal }));

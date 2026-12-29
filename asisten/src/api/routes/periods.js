@@ -7,7 +7,6 @@ import { setAllocations } from '../../services/pockets.js';
 
 const router = Router();
 
-// GET /api/periods
 router.get('/', async (req, res) => {
   try {
     const periods = await listPeriods();
@@ -20,7 +19,6 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /api/periods/:id/close
 router.post('/:id/close', async (req, res) => {
   const periodId = parseInt(req.params.id, 10);
   if (isNaN(periodId)) {
@@ -41,7 +39,6 @@ router.post('/:id/close', async (req, res) => {
   }
 });
 
-// POST /api/periods/:id/recompute
 router.post('/:id/recompute', async (req, res) => {
   const periodId = parseInt(req.params.id, 10);
   if (isNaN(periodId)) {
@@ -69,7 +66,6 @@ const monthlyIncomeSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD').optional(),
 });
 
-// PUT /api/periods/:id/monthly-income (diperluas F10: mode, dry_run, MODE_REQUIRED)
 router.put('/:id/monthly-income', async (req, res) => {
   const periodId = parseInt(req.params.id, 10);
   if (isNaN(periodId) || periodId <= 0) {
@@ -146,7 +142,6 @@ const allocationsSchema = z.object({
   ),
 });
 
-// PUT /api/periods/:id/allocations
 router.put('/:id/allocations', async (req, res) => {
   const periodId = parseInt(req.params.id, 10);
   if (isNaN(periodId)) {
@@ -190,7 +185,6 @@ const periodIdParamSchema = z.object({
     .refine((n) => Number.isInteger(n) && n > 0, 'ID periode harus lebih besar dari 0.'),
 });
 
-// GET /api/periods/:id/allocations/previous
 router.get('/:id/allocations/previous', async (req, res) => {
   const parsed = periodIdParamSchema.safeParse(req.params);
   if (!parsed.success) {
@@ -224,4 +218,3 @@ router.get('/:id/allocations/previous', async (req, res) => {
 });
 
 export default router;
-

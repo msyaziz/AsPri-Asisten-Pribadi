@@ -1,10 +1,3 @@
-/**
- * Halaman Kantong (#/kantong) — mengikuti 03-kantong.desktop.svg, design-system.md, dan rules.md.
- * Mencakup fitur F6 (Salin bulan lalu: GET /api/periods/:id/allocations/previous).
- * Tidak menggunakan AutoAnimate (rules.md §3.3).
- * Tanpa innerHTML dengan data pengguna.
- */
-
 import { api } from '../api.js';
 import { state, showToast } from '../state.js';
 import { el, icon, iconChip } from '../utils/dom.js';
@@ -77,13 +70,11 @@ export async function mount(container) {
     error: null,
   };
 
-  // Draft alokasi: Map<pocketId, number>
   const allocDraft = new Map();
   let allocBusy = false;
 
-  // Draft transfer
   const transferDraft = {
-    fromKey: '', // '' = Saldo utama, atau String(pocketId)
+    fromKey: '',
     toKey: '',
     amount: '',
     note: '',

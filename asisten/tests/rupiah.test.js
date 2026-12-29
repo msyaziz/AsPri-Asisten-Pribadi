@@ -106,4 +106,3 @@ describe('utils/rupiah.js', () => {
     });
   });
 });
-

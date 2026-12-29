@@ -1,8 +1,3 @@
-/**
- * Test Scheduler Jobs untuk Agenda (Checkpoint C & E – Fase 4)
- * Mencakup: reminders, pending_expire, daily_briefing, weekly_report, expand_recurrence, initJobs/stopJobs.
- */
-
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { pool } from '../src/db/pool.js';
 import * as senderModule from '../src/bot/sender.js';
@@ -55,7 +50,7 @@ beforeEach(() => {
 
 describe('Checkpoint C: Job reminders & pending_expire', () => {
   it('runReminderJob – mengirim pengingat yang jatuh tempo dan mencatat sent_at', async () => {
-    // 1. Buat event yang starts_at 30 menit ke depan
+
     const eventRes = await pool.query(
       `INSERT INTO events (kind, title, starts_at)
        VALUES ('event', 'TEST_JOB_Dokter Gigi', now() + interval '30 minutes')
@@ -63,7 +58,6 @@ describe('Checkpoint C: Job reminders & pending_expire', () => {
     );
     const eventId = eventRes.rows[0].id;
 
-    // 2. Buat reminder yang jatuh tempo sekarang (remind_at = now() - interval '1 minute')
     const remRes = await pool.query(
       `INSERT INTO reminders (event_id, remind_at, offset_minutes)
        VALUES ($1, now() - interval '1 minute', 60)
@@ -72,21 +66,17 @@ describe('Checkpoint C: Job reminders & pending_expire', () => {
     );
     const reminderId = remRes.rows[0].id;
 
-    // 3. Jalankan job
     await runReminderJob('628123456789@s.whatsapp.net');
 
-    // 4. Verifikasi pesan terkirim
     expect(sentMessages.length).toBeGreaterThanOrEqual(1);
     const foundMsg = sentMessages.find((m) => m.text.includes('TEST_JOB_Dokter Gigi'));
     expect(foundMsg).toBeDefined();
     expect(foundMsg.text).toContain('Pengingat 📅 Event');
     expect(foundMsg.text).toContain('1 jam lagi');
 
-    // 5. Verifikasi sent_at terisi di database
     const checkRem = await pool.query('SELECT sent_at FROM reminders WHERE id = $1', [reminderId]);
     expect(checkRem.rows[0].sent_at).not.toBeNull();
 
-    // 6. Idempotensi: jalankan lagi, tidak boleh ada pesan duplikat
     sentMessages.length = 0;
     await runReminderJob('628123456789@s.whatsapp.net');
     const duplicate = sentMessages.find((m) => m.text.includes('TEST_JOB_Dokter Gigi'));
@@ -113,7 +103,7 @@ describe('Checkpoint C: Job reminders & pending_expire', () => {
   });
 
   it('expirePendingActions – mengubah status waiting yang kedaluwarsa menjadi expired', async () => {
-    // Buat pending action yang sudah lewat waktunya
+
     const insertRes = await pool.query(
       `INSERT INTO pending_actions (type, payload, status, expires_at)
        VALUES ('test_job_action', '{}', 'waiting', now() - interval '1 minute')
@@ -131,7 +121,7 @@ describe('Checkpoint C: Job reminders & pending_expire', () => {
 
 describe('Checkpoint E: Briefing, Weekly Report, Recurrence, Lifecycle', () => {
   it('runDailyBriefing – menyusun dan mengirim ringkasan jadwal hari ini', async () => {
-    // Masukkan event untuk hari ini
+
     await pool.query(
       `INSERT INTO events (kind, title, starts_at, status)
        VALUES ('event', 'TEST_JOB_Briefing Meeting', now() + interval '1 hour', 'open')`
@@ -155,7 +145,7 @@ describe('Checkpoint E: Briefing, Weekly Report, Recurrence, Lifecycle', () => {
   });
 
   it('expandRecurrences – meng-generate occurrence jadwal berulang', async () => {
-    // Buat event daily
+
     const res = await pool.query(
       `INSERT INTO events (kind, title, starts_at, recurrence, status)
        VALUES ('event', 'TEST_JOB_Olahraga Harian', now(), 'daily', 'open')
@@ -167,7 +157,7 @@ describe('Checkpoint E: Briefing, Weekly Report, Recurrence, Lifecycle', () => {
     const occurrences = await pool.query(
       "SELECT id FROM events WHERE title = 'TEST_JOB_Olahraga Harian'"
     );
-    // Minimal ada 2 (original + minimal 1 yang diekspansi)
+
     expect(occurrences.rowCount).toBeGreaterThanOrEqual(2);
   });
 
@@ -176,4 +166,3 @@ describe('Checkpoint E: Briefing, Weekly Report, Recurrence, Lifecycle', () => {
     expect(() => stopJobs()).not.toThrow();
   });
 });
-

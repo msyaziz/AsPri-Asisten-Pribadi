@@ -5,7 +5,6 @@ import { logger } from '../../utils/logger.js';
 
 export const receiptsRouter = Router();
 
-// GET /api/receipts/:id
 receiptsRouter.get('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {
@@ -32,7 +31,6 @@ receiptsRouter.get('/:id', async (req, res) => {
   }
 });
 
-// GET /api/receipts/:id/image
 receiptsRouter.get('/:id/image', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {

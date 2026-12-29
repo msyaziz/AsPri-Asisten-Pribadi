@@ -74,7 +74,6 @@ describe('§5 fitur.md — Uji Akhir Lintas Fitur', () => {
     const billId = billRes.rows[0].id;
     createdBillIds.push(billId);
 
-    // 1. Bayar tagihan (F4)
     const payRes = await fetch(`${baseUrl}/api/bills/${billId}/pay`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: authCookie },
@@ -85,13 +84,11 @@ describe('§5 fitur.md — Uji Akhir Lintas Fitur', () => {
     const txId = payBody.data.transaction_id;
     createdTxIds.push(txId);
 
-    // Verifikasi notifikasi bill_due hilang saat sudah dibayar
     const notifPaid = await (
       await fetch(`${baseUrl}/api/notifications`, { headers: { Cookie: authCookie } })
     ).json();
     expect(notifPaid.data.items.some((i) => i.id === `bill_due:${billId}`)).toBe(false);
 
-    // 2. Cari baris create di action_log dan batalkan lewat F2
     const logRes = await pool.query(
       `SELECT id FROM action_log WHERE entity = 'transaction' AND entity_id = $1 AND action = 'create'`,
       [txId]
@@ -104,13 +101,11 @@ describe('§5 fitur.md — Uji Akhir Lintas Fitur', () => {
     });
     expect(undoRes.status).toBe(200);
 
-    // 3. Status tagihan kembali paid_this_period = false (F4)
     const billsAfter = await (
       await fetch(`${baseUrl}/api/bills?q=CrossFeature_Wifi`, { headers: { Cookie: authCookie } })
     ).json();
     expect(billsAfter.data.bills[0].paid_this_period).toBe(false);
 
-    // 4. Notifikasi bill_due muncul lagi di F9
     const notifAfter = await (
       await fetch(`${baseUrl}/api/notifications`, { headers: { Cookie: authCookie } })
     ).json();
@@ -135,13 +130,11 @@ describe('§5 fitur.md — Uji Akhir Lintas Fitur', () => {
       });
       createdPendingIds.push(pa.id);
 
-      // F9 melihat notifikasi pending
       const notifBefore = await (
         await fetch(`${baseUrl}/api/notifications`, { headers: { Cookie: authCookie } })
       ).json();
       expect(notifBefore.data.items.some((i) => i.id === `pending:${pa.id}`)).toBe(true);
 
-      // Konfirmasi lewat dashboard (F3)
       const confRes = await fetch(`${baseUrl}/api/pending/${pa.id}/confirm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: authCookie },
@@ -151,7 +144,6 @@ describe('§5 fitur.md — Uji Akhir Lintas Fitur', () => {
       const txId = (await confRes.json()).data.result.transaction_id;
       createdTxIds.push(txId);
 
-      // Konsistensi angka: summary.grandTotal === balance-trend titik terakhir === SUM(v_main_balance + v_pocket_balance)
       const [summaryJson, trendJson, overviewJson, logJson, dbCheck] = await Promise.all([
         (await fetch(`${baseUrl}/api/summary?period=${ym}`, { headers: { Cookie: authCookie } })).json(),
         (

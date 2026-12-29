@@ -11,7 +11,6 @@ import {
 
 const router = Router();
 
-// GET /api/bills - Daftar tagihan berulang
 router.get('/', async (req, res) => {
   try {
     const filter = {
@@ -42,7 +41,6 @@ const createBillSchema = z.object({
   isActive: z.boolean().optional().default(true),
 });
 
-// POST /api/bills - Tambah tagihan baru
 router.post('/', async (req, res) => {
   const parsed = createBillSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -66,7 +64,6 @@ router.post('/', async (req, res) => {
   }
 });
 
-// GET /api/bills/:id - Detail tagihan
 router.get('/:id', async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) {
@@ -98,7 +95,6 @@ const updateBillSchema = z.object({
   isActive: z.boolean().optional(),
 });
 
-// PATCH /api/bills/:id - Ubah data tagihan
 router.patch('/:id', async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) {
@@ -130,7 +126,6 @@ router.patch('/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/bills/:id - Hapus (soft delete) tagihan
 router.delete('/:id', async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) {
@@ -163,7 +158,6 @@ const payBillSchema = z
   .optional()
   .default({});
 
-// POST /api/bills/:id/pay - Catat bayar tagihan (F4)
 router.post('/:id/pay', async (req, res) => {
   const billId = Number(req.params.id);
   if (!Number.isInteger(billId) || billId <= 0) {

@@ -1,10 +1,3 @@
-/**
- * Halaman Tagihan (#/tagihan) — mengikuti 06-tagihan.desktop.svg, design-system.md, dan rules.md.
- * Mencakup fitur F4 (Catat Bayar: POST /api/bills/:id/pay + status paid_this_period).
- * AutoAnimate dipasang lazy pada tbody & daftar jatuh tempo (rules.md §3.3).
- * Tanpa innerHTML dengan data pengguna.
- */
-
 import { api } from '../api.js';
 import { state, showToast } from '../state.js';
 import { el, icon, iconChip } from '../utils/dom.js';
@@ -216,7 +209,6 @@ export async function mount(container) {
     const paidAmt = paidBills.reduce((acc, b) => acc + Number(b.amount || 0), 0);
     const unpaidAmt = unpaidBills.reduce((acc, b) => acc + Number(b.amount || 0), 0);
 
-    // Cari tagihan berikutnya yang belum dibayar & terdekat (>= hari ini)
     const upcomingSorted = unpaidBills
       .map((b) => ({ bill: b, ...getDueDiffDays(b.day_of_month, selectedPeriod, todayStr) }))
       .sort((a, b) => a.clampedDay - b.clampedDay);

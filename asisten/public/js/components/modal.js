@@ -1,9 +1,3 @@
-/**
- * Komponen Modal & Konfirmasi Hapus (design-system.md §6.5).
- * Lebar 480 / 560 (konfirmasi hapus 400), R20, padding 24, overlay #13201C 40%.
- * Tanpa innerHTML dengan data pengguna.
- */
-
 import { el, icon, iconChip } from '../utils/dom.js';
 import { lockScroll, unlockScroll } from '../utils/scroll.js';
 
@@ -17,16 +11,6 @@ export function closeActiveModal() {
   }
 }
 
-/**
- * Buka modal generik. Mengembalikan fungsi close().
- * @param {object} opts
- * @param {string} opts.title
- * @param {string} [opts.subtitle]
- * @param {400|480|560} [opts.width=480]
- * @param {Node|Array<Node>} opts.body
- * @param {Array<Node>} [opts.footer]
- * @param {() => void} [opts.onClose]
- */
 export function openModal({ title, subtitle, width = 480, body, footer = [], onClose }) {
   closeActiveModal();
   const prevFocused = document.activeElement;
@@ -110,14 +94,6 @@ export function openModal({ title, subtitle, width = 480, body, footer = [], onC
   return cleanup;
 }
 
-/**
- * Dialog konfirmasi hapus baku (400px, icon chip coral trash, tombol Coral).
- * @param {object} opts
- * @param {string} opts.title
- * @param {string} opts.message
- * @param {string} [opts.confirmLabel='Hapus']
- * @param {() => Promise<void>|void} opts.onConfirm
- */
 export function openConfirmDelete({ title, message, confirmLabel = 'Hapus', onConfirm }) {
   let busy = false;
   let closeFn = () => {};

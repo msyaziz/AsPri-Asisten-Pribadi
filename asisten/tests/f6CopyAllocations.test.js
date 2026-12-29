@@ -40,7 +40,6 @@ describe('Urutan 1 (F6) — Kantong: Salin bulan lalu', () => {
     });
     authCookie = loginRes.headers.get('set-cookie');
 
-    // Buat kantong uji: 1 nonaktif, 1 aktif baru yang tidak ada di periode Oktober
     const inactiveRes = await pool.query(
       `INSERT INTO pockets (name, is_active, sort_order, rollover_mode)
        VALUES ($1, FALSE, 98, 'carry') RETURNING id`,
@@ -57,7 +56,6 @@ describe('Urutan 1 (F6) — Kantong: Salin bulan lalu', () => {
     newActivePocketId = newActiveRes.rows[0].id;
     createdPocketIds.push(newActivePocketId);
 
-    // Buat periode uji terisolasi (tahun 2087-2089)
     const pEarliest = await pool.query(
       `INSERT INTO periods (year, month, status, main_opening) VALUES (2087, 1, 'open', 0) RETURNING id`
     );
@@ -88,13 +86,11 @@ describe('Urutan 1 (F6) — Kantong: Salin bulan lalu', () => {
     periodJanId = pJan.rows[0].id;
     createdPeriodIds.push(periodJanId);
 
-    // Ambil 4 kantong utama dari seed (Kebutuhan, Tabungan, Hiburan, Darurat)
     const pocketsRes = await pool.query(
       `SELECT id, name FROM pockets WHERE name IN ('Kebutuhan', 'Tabungan', 'Hiburan', 'Darurat') ORDER BY sort_order`
     );
     const pocketMap = Object.fromEntries(pocketsRes.rows.map((r) => [r.name, r.id]));
 
-    // Isi period_pockets untuk Oktober 2088: Kebutuhan 45, Tabungan 20, Hiburan 25, Darurat 10 + kantong nonaktif
     await pool.query(
       `INSERT INTO period_pockets (period_id, pocket_id, alloc_percent, alloc_amount, rollover_in) VALUES
        ($1, $2, 45, 0, 0),
@@ -112,7 +108,6 @@ describe('Urutan 1 (F6) — Kantong: Salin bulan lalu', () => {
       ]
     );
 
-    // Isi period_pockets untuk Desember 2088 (uji pergantian tahun ke Januari 2089)
     await pool.query(
       `INSERT INTO period_pockets (period_id, pocket_id, alloc_percent, alloc_amount, rollover_in) VALUES
        ($1, $2, 50, 1500000, 0),
@@ -204,7 +199,7 @@ describe('Urutan 1 (F6) — Kantong: Salin bulan lalu', () => {
       { name: 'Hiburan', alloc_percent: 25, alloc_amount: 0 },
       { name: 'Darurat', alloc_percent: 10, alloc_amount: 0 },
     ]);
-    // Pastikan kantong nonaktif dan kantong baru yang tidak ada di periode sebelumnya tidak muncul
+
     expect(body.data.items.some((i) => i.pocket_id === inactivePocketId)).toBe(false);
     expect(body.data.items.some((i) => i.pocket_id === newActivePocketId)).toBe(false);
 

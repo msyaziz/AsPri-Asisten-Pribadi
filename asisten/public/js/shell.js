@@ -1,9 +1,3 @@
-/**
- * Perilaku Kerangka Shell (rules.md §9 & design-system.md §5).
- * Menu pil N-2, submenu keyboard-accessible, rail indikator, layar pendek,
- * serta polling status bot & hitungan notifikasi (berhenti saat tab tersembunyi).
- */
-
 import { api } from './api.js';
 import { state, showToast } from './state.js';
 import { el, icon } from './utils/dom.js';
@@ -201,7 +195,7 @@ function openCompactActionsPanel() {
 export function triggerQuickAction(actionId) {
   const act = QUICK_ACTIONS.find((a) => a.id === actionId);
   if (!act) return;
-  // Gerbang Desain F10: form modal belum memiliki SVG -> arahkan ke route terkait
+
   if (act.id === 'monthly-income') {
     showToast('Membuka halaman Kantong untuk mengatur uang bulanan.', 'info', 2500);
   }
@@ -293,7 +287,6 @@ export function initShell() {
   if (shellInitialized) return;
   shellInitialized = true;
 
-  // Klik pil menu grup (1..4) membuka submenu
   document.querySelectorAll('#shell-nav button.shell-pill').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -301,14 +294,12 @@ export function initShell() {
     });
   });
 
-  // Rail grup 2 aksi cepat
   document.querySelectorAll('#shell-rail-actions .shell-rail-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       triggerQuickAction(btn.getAttribute('data-action'));
     });
   });
 
-  // Layar pendek: tombol "+" membuka panel 4 aksi
   const compactBtn = document.getElementById('shell-rail-compact-btn');
   compactBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -321,7 +312,6 @@ export function initShell() {
   const actionsPanel = document.getElementById('shell-rail-actions-panel');
   if (actionsPanel) handleMenuKeydown(actionsPanel, closeCompactPanel);
 
-  // Tutup dropdown saat klik di luar atau tekan Esc
   document.addEventListener('click', (e) => {
     if (submenu && !submenu.hidden && !submenu.contains(e.target) && !e.target.closest?.('#shell-nav')) {
       closeSubmenu(false);
@@ -344,7 +334,6 @@ export function initShell() {
     }
   });
 
-  // Top bar Cari & Notifikasi (Gerbang Desain F9: panel belum memiliki SVG)
   document.getElementById('topbar-search-btn')?.addEventListener('click', () => {
     showToast('Panel pencarian global menunggu desain SVG.', 'info');
   });
@@ -352,7 +341,6 @@ export function initShell() {
     showToast('Panel daftar notifikasi menunggu desain SVG.', 'info');
   });
 
-  // Keluar akun
   document.getElementById('logout-btn')?.addEventListener('click', async () => {
     try {
       await api.post('/api/auth/logout', {});
@@ -364,7 +352,6 @@ export function initShell() {
     window.location.hash = '#/login';
   });
 
-  // Berhenti polling saat tab tersembunyi (rules.md §7.2)
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && state.isAuthenticated && currentPath !== 'login') {
       refreshShellStatus();

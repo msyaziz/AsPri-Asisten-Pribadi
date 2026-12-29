@@ -22,15 +22,13 @@ describe('Fase 2 - Services Keuangan & Formula Saldo (Checkpoint C)', () => {
   let pocketHiburan;
 
   beforeAll(async () => {
-    // Gunakan periode isolasi khusus testing (Januari 2099)
+
     testPeriod = await ensurePeriod(2099, 1);
 
-    // Bersihkan data lama jika ada
     await pool.query('DELETE FROM pocket_transfers WHERE period_id = $1', [testPeriod.id]);
     await pool.query('DELETE FROM transactions WHERE period_id = $1', [testPeriod.id]);
     await pool.query('DELETE FROM period_pockets WHERE period_id = $1', [testPeriod.id]);
 
-    // Re-inisialisasi kantong untuk testPeriod
     const pockets = await getActivePockets();
     for (const p of pockets) {
       await pool.query(
@@ -46,7 +44,7 @@ describe('Fase 2 - Services Keuangan & Formula Saldo (Checkpoint C)', () => {
   });
 
   afterAll(async () => {
-    // Bersihkan data testing
+
     if (testPeriod) {
       await pool.query('DELETE FROM pocket_transfers WHERE period_id = $1', [testPeriod.id]);
       await pool.query('DELETE FROM transactions WHERE period_id = $1', [testPeriod.id]);
@@ -84,35 +82,30 @@ describe('Fase 2 - Services Keuangan & Formula Saldo (Checkpoint C)', () => {
     expect(res.transaction).toBeDefined();
     expect(res.transaction.amount).toBe(3000000n);
 
-    // Kebutuhan 50% = 1.500.000
     const balKeb = await getPocketBalance(testPeriod.id, pocketKebutuhan.id);
     expect(balKeb.allocAmount).toBe(1500000n);
     expect(balKeb.balance).toBe(1500000n);
 
-    // Tabungan 20% = 600.000
     const balTab = await getPocketBalance(testPeriod.id, pocketTabungan.id);
     expect(balTab.allocAmount).toBe(600000n);
     expect(balTab.balance).toBe(600000n);
 
-    // Hiburan 30% = 900.000
     const balHib = await getPocketBalance(testPeriod.id, pocketHiburan.id);
     expect(balHib.allocAmount).toBe(900000n);
     expect(balHib.balance).toBe(900000n);
 
-    // Saldo Utama = 3.000.000 - (1.500.000 + 600.000 + 900.000) = 0
     const mainBal = await getMainBalance(testPeriod.id);
     expect(mainBal).toBe(0n);
 
-    // Total uang = 3.000.000
     const total = await getTotalMoney(testPeriod.id);
     expect(total.grandTotal).toBe(3000000n);
   });
 
   it('menangani sisa pembulatan alokasi yang tetap berada di saldo utama', async () => {
-    // Buat periode kedua untuk menguji pembulatan desimal (Februari 2099)
+
     const p2 = await ensurePeriod(2099, 2);
     try {
-      // 33.33% ke Kebutuhan, nolkan kantong lain
+
       await setAllocations(p2.id, [
         { pocketId: pocketKebutuhan.id, percent: 33.33 },
         { pocketId: pocketTabungan.id, percent: 0 },
@@ -124,11 +117,9 @@ describe('Fase 2 - Services Keuangan & Formula Saldo (Checkpoint C)', () => {
         txDate: '2099-02-01',
       });
 
-      // 33.33% dari 1.000.000 = 333.300
       const balKeb = await getPocketBalance(p2.id, pocketKebutuhan.id);
       expect(balKeb.allocAmount).toBe(333300n);
 
-      // Sisa 666.700 tetap di Saldo Utama
       const mainBal = await getMainBalance(p2.id);
       expect(mainBal).toBe(666700n);
 
@@ -153,12 +144,10 @@ describe('Fase 2 - Services Keuangan & Formula Saldo (Checkpoint C)', () => {
 
     expect(tx.id).toBeDefined();
 
-    // Saldo Hiburan: 900.000 - 18.000 = 882.000
     const balHib = await getPocketBalance(testPeriod.id, pocketHiburan.id);
     expect(balHib.spent).toBe(18000n);
     expect(balHib.balance).toBe(882000n);
 
-    // Saldo Utama tetap 0
     expect(await getMainBalance(testPeriod.id)).toBe(0n);
   });
 
@@ -167,12 +156,11 @@ describe('Fase 2 - Services Keuangan & Formula Saldo (Checkpoint C)', () => {
       periodId: testPeriod.id,
       type: 'keluar',
       amount: 50000,
-      pocketId: null, // Tanpa kantong = saldo utama
+      pocketId: null,
       note: 'pengeluaran lain',
       txDate: '2099-01-03',
     });
 
-    // Saldo Utama: 0 - 50.000 = -50.000
     const mainBal = await getMainBalance(testPeriod.id);
     expect(mainBal).toBe(-50000n);
   });
@@ -183,7 +171,7 @@ describe('Fase 2 - Services Keuangan & Formula Saldo (Checkpoint C)', () => {
         periodId: testPeriod.id,
         fromPocketId: pocketHiburan.id,
         toPocketId: pocketKebutuhan.id,
-        amount: 99000000, // 99 juta > saldo hiburan (882rb)
+        amount: 99000000,
       })
     ).rejects.toThrow(/tidak mencukupi/);
   });
@@ -197,8 +185,8 @@ describe('Fase 2 - Services Keuangan & Formula Saldo (Checkpoint C)', () => {
       note: 'pindah dana',
     });
 
-    expect(res.fromBalanceAfter).toBe(782000n); // 882.000 - 100.000
-    expect(res.toBalanceAfter).toBe(1600000n); // 1.500.000 + 100.000
+    expect(res.fromBalanceAfter).toBe(782000n);
+    expect(res.toBalanceAfter).toBe(1600000n);
 
     const balHib = await getPocketBalance(testPeriod.id, pocketHiburan.id);
     expect(balHib.transferOut).toBe(100000n);
@@ -213,36 +201,31 @@ describe('Fase 2 - Services Keuangan & Formula Saldo (Checkpoint C)', () => {
     const res = await transferBetweenPockets({
       periodId: testPeriod.id,
       fromPocketId: pocketKebutuhan.id,
-      toPocketId: null, // Saldo utama
+      toPocketId: null,
       amount: 200000,
     });
 
-    expect(res.fromBalanceAfter).toBe(1400000n); // 1.600.000 - 200.000
-    expect(res.toBalanceAfter).toBe(150000n); // -50.000 + 200.000
+    expect(res.fromBalanceAfter).toBe(1400000n);
+    expect(res.toBalanceAfter).toBe(150000n);
 
     const mainBal = await getMainBalance(testPeriod.id);
     expect(mainBal).toBe(150000n);
   });
 
   it('menguji soft-delete transaksi (membatalkan pengeluaran kopi 18rb)', async () => {
-    // Ambil transaksi kopi
+
     const txRes = await pool.query(
       "SELECT id FROM transactions WHERE period_id = $1 AND note = 'kopi' AND deleted_at IS NULL",
       [testPeriod.id]
     );
     const kopiTxId = txRes.rows[0].id;
 
-    // Hapus transaksi
     await deleteTransaction(kopiTxId);
 
-    // Saldo Hiburan pulih: 782.000 + 18.000 = 800.000
     const balHib = await getPocketBalance(testPeriod.id, pocketHiburan.id);
     expect(balHib.spent).toBe(0n);
     expect(balHib.balance).toBe(800000n);
 
-    // Verifikasi Grand Total:
-    // Saldo Utama (150.000) + Kebutuhan (1.400.000) + Tabungan (600.000) + Hiburan (800.000)
-    // = 2.950.000 (Original 3.000.000 - pengeluaran tanpa kantong 50.000 = 2.950.000)
     const total = await getTotalMoney(testPeriod.id);
     expect(total.grandTotal).toBe(2950000n);
     expect(total.mainBalance).toBe(150000n);

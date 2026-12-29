@@ -1,7 +1,3 @@
-/**
- * State Management, Event Bus & Toast (design-system §6.5).
- */
-
 import { api } from './api.js';
 import { el, iconChip } from './utils/dom.js';
 
@@ -69,12 +65,6 @@ const TOAST_META = {
   info: { icon: 'info', bg: '#E8F0FD', color: '#3B7DED' },
 };
 
-/**
- * Tampilkan toast (design-system §6.5): putih + garis 1px, H48, R8, icon chip 32 R8.
- * @param {string} message
- * @param {'success'|'error'|'warning'|'info'} [type='info']
- * @param {number} [duration=3500]
- */
 export function showToast(message, type = 'info', duration = 3500) {
   const container = document.getElementById('toast-container');
   if (!container) return;

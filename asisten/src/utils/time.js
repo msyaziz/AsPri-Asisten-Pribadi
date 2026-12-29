@@ -3,20 +3,10 @@ import { CONSTANTS } from '../config/constants.js';
 
 const TZ = CONSTANTS.TIMEZONE;
 
-/**
- * Mendapatkan DateTime sekarang dalam zona waktu Asia/Jakarta.
- * @returns {DateTime}
- */
 export function nowWib() {
   return DateTime.now().setZone(TZ);
 }
 
-/**
- * Format tanggal/waktu ke string lokal WIB.
- * @param {Date|string|DateTime} [date]
- * @param {string} [format="yyyy-MM-dd HH:mm:ss 'WIB'"]
- * @returns {string}
- */
 export function formatWib(date, format = "yyyy-MM-dd HH:mm:ss 'WIB'") {
   if (!date) return nowWib().toFormat(format);
   if (date instanceof DateTime) return date.setZone(TZ).toFormat(format);
@@ -24,33 +14,18 @@ export function formatWib(date, format = "yyyy-MM-dd HH:mm:ss 'WIB'") {
   return DateTime.fromISO(String(date)).setZone(TZ).toFormat(format);
 }
 
-/**
- * Nama hari dalam Bahasa Indonesia.
- * @param {DateTime} [dt]
- * @returns {string}
- */
 export function getWibDayOfWeek(dt = nowWib()) {
   const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-  // Luxon weekday: 1 (Mon) - 7 (Sun)
+
   const luxonDay = dt.weekday;
   const mappedIndex = luxonDay === 7 ? 0 : luxonDay;
   return days[mappedIndex];
 }
 
-/**
- * String tanggal WIB format YYYY-MM-DD.
- * @param {DateTime} [dt]
- * @returns {string}
- */
 export function getWibDateString(dt = nowWib()) {
   return dt.toFormat('yyyy-MM-dd');
 }
 
-/**
- * Konteks waktu lengkap untuk System Prompt AI.
- * Contoh: "Hari ini Selasa, 10 November 2026, pukul 20:55 WIB."
- * @returns {string}
- */
 export function getSystemTimeContext() {
   const dt = nowWib().setLocale('id-ID');
   const dayName = getWibDayOfWeek(dt);
@@ -59,15 +34,6 @@ export function getSystemTimeContext() {
   return `Hari ini ${dayName}, ${dateFormatted}, pukul ${timeFormatted} WIB.`;
 }
 
-/**
- * Menerjemahkan rentang tanggal simbolik ('today', 'yesterday', 'this_week', dll)
- * menjadi tanggal absolut YYYY-MM-DD dalam zona waktu WIB.
- * Sesuai prd.md §12.4.
- * @param {string} [range]
- * @param {string} [dateFrom]
- * @param {string} [dateTo]
- * @returns {{ from: string, to: string, label: string }}
- */
 export function resolveSymbolicDateRange(range, dateFrom, dateTo) {
   const dt = nowWib();
   const todayStr = dt.toFormat('yyyy-MM-dd');

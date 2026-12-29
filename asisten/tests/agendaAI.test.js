@@ -1,8 +1,3 @@
-/**
- * Test AI Intent & Tools untuk Agenda (Checkpoint D – Fase 4)
- * prd.md §8.11, §12, 04-fase4-agenda.md
- */
-
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { pool } from '../src/db/pool.js';
 import { understandMessage } from '../src/ai/understand.js';
@@ -94,7 +89,7 @@ describe('Checkpoint D: Eksekusi Tool Agenda (executeTool)', () => {
   });
 
   it('eksekusi complete_task berhasil menandai task selesai', async () => {
-    // 1. Buat task dulu
+
     const insertRes = await pool.query(
       `INSERT INTO events (kind, title, starts_at, status)
        VALUES ('task', 'TEST_AI_Beli token listrik', now() + interval '2 hours', 'open')
@@ -102,7 +97,6 @@ describe('Checkpoint D: Eksekusi Tool Agenda (executeTool)', () => {
     );
     const taskId = insertRes.rows[0].id;
 
-    // 2. Eksekusi complete_task
     const action = {
       tool: 'complete_task',
       args: {
@@ -114,7 +108,6 @@ describe('Checkpoint D: Eksekusi Tool Agenda (executeTool)', () => {
     expect(res.status).toBe('executed');
     expect(res.reply).toContain('ditandai selesai');
 
-    // 3. Verifikasi status di DB
     const ev = await pool.query('SELECT status FROM events WHERE id = $1', [taskId]);
     expect(ev.rows[0].status).toBe('done');
   });
@@ -138,7 +131,7 @@ describe('Checkpoint D: Eksekusi Tool Agenda (executeTool)', () => {
   });
 
   it('eksekusi search_notes mencari dan merespons hasil', async () => {
-    // Note sudah dimasukkan dari test sebelumnya
+
     const action = {
       tool: 'search_notes',
       args: {
@@ -151,4 +144,3 @@ describe('Checkpoint D: Eksekusi Tool Agenda (executeTool)', () => {
     expect(res.data.length).toBeGreaterThanOrEqual(1);
   });
 });
-

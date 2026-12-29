@@ -19,7 +19,6 @@ const actionLogQuerySchema = z.object({
   entity: z.string().min(1).optional(),
 });
 
-// GET /api/action-log (F2: diperluas dengan can_undo, undo_label, keyset cursor pagination)
 actionLogRouter.get('/', async (req, res) => {
   const parsed = actionLogQuerySchema.safeParse(req.query);
   if (!parsed.success) {
@@ -47,7 +46,6 @@ actionLogRouter.get('/', async (req, res) => {
   }
 });
 
-// POST /api/action-log/:id/undo (F2)
 actionLogRouter.post('/:id/undo', async (req, res) => {
   const logId = Number(req.params.id);
   if (!Number.isInteger(logId) || logId <= 0) {
@@ -103,7 +101,6 @@ const aiUsageQuerySchema = z.object({
     .default(7),
 });
 
-// GET /api/ai-usage?days=7
 aiUsageRouter.get('/', async (req, res) => {
   const parsed = aiUsageQuerySchema.safeParse(req.query);
   if (!parsed.success) {
@@ -127,7 +124,6 @@ aiUsageRouter.get('/', async (req, res) => {
   }
 });
 
-// GET /api/pending
 pendingRouter.get('/', async (req, res) => {
   try {
     await expirePendingActions();
@@ -172,7 +168,6 @@ function handlePendingError(res, err, fallbackCode) {
   });
 }
 
-// POST /api/pending/:id/confirm (F3)
 pendingRouter.post('/:id/confirm', async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
@@ -209,7 +204,6 @@ pendingRouter.post('/:id/confirm', async (req, res) => {
   }
 });
 
-// POST /api/pending/:id/reject (F3)
 pendingRouter.post('/:id/reject', async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {

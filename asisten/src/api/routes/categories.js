@@ -15,9 +15,6 @@ import {
 export const categoriesRouter = Router();
 export const categoryRulesRouter = Router();
 
-// ================= KATEGORI =================
-
-// GET /api/categories
 categoriesRouter.get('/', async (req, res) => {
   try {
     const activeOnly = req.query.activeOnly !== 'false';
@@ -38,7 +35,6 @@ const createCategorySchema = z.object({
   defaultPocketId: z.coerce.number().nullable().optional(),
 });
 
-// POST /api/categories
 categoriesRouter.post('/', async (req, res) => {
   const parsed = createCategorySchema.safeParse(req.body);
   if (!parsed.success) {
@@ -62,7 +58,6 @@ categoriesRouter.post('/', async (req, res) => {
   }
 });
 
-// GET /api/categories/:id
 categoriesRouter.get('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {
@@ -96,7 +91,6 @@ const updateCategorySchema = z.object({
   isActive: z.boolean().optional(),
 });
 
-// PATCH /api/categories/:id
 categoriesRouter.patch('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {
@@ -128,7 +122,6 @@ categoriesRouter.patch('/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/categories/:id
 categoriesRouter.delete('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {
@@ -149,9 +142,6 @@ categoriesRouter.delete('/:id', async (req, res) => {
   }
 });
 
-// ================= CATEGORY RULES =================
-
-// GET /api/category-rules
 categoryRulesRouter.get('/', async (req, res) => {
   try {
     const categoryId = req.query.categoryId ? Number(req.query.categoryId) : null;
@@ -172,7 +162,6 @@ const createRuleSchema = z.object({
   source: z.enum(['seed', 'koreksi', 'ai']).optional().default('koreksi'),
 });
 
-// POST /api/category-rules
 categoryRulesRouter.post('/', async (req, res) => {
   const parsed = createRuleSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -201,7 +190,6 @@ const updateRuleSchema = z.object({
   categoryId: z.coerce.number().optional(),
 });
 
-// PATCH /api/category-rules/:id
 categoryRulesRouter.patch('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {
@@ -233,7 +221,6 @@ categoryRulesRouter.patch('/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/category-rules/:id
 categoryRulesRouter.delete('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {

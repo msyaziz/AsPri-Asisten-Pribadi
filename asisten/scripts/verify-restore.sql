@@ -1,11 +1,3 @@
--- ==============================================================================
--- Query Verifikasi Restore Database (Fase 7 - Checkpoint 7A)
--- Sesuai 07-fase7-hardening-ops.md.
---
--- Menghitung jumlah baris setiap tabel inti dan saldo agregat.
--- Output dari database sumber dan database hasil restore harus identik.
--- ==============================================================================
-
 SELECT 'action_log' AS metric, count(*)::bigint AS val FROM action_log
 UNION ALL SELECT 'admin_users', count(*)::bigint FROM admin_users
 UNION ALL SELECT 'categories', count(*)::bigint FROM categories

@@ -67,7 +67,6 @@ function getStorageInfo() {
   }
 }
 
-// GET /api/bot/status
 botRouter.get('/status', async (req, res) => {
   try {
     const status = getStatus();
@@ -136,7 +135,6 @@ botRouter.get('/status', async (req, res) => {
   }
 });
 
-// GET /api/bot/qr
 botRouter.get('/qr', (req, res) => {
   try {
     const status = getStatus();
@@ -171,10 +169,9 @@ botRouter.get('/qr', (req, res) => {
   }
 });
 
-// POST /api/bot/restart
 botRouter.post('/restart', async (req, res) => {
   try {
-    // Jalankan restart di background tanpa menggantung request
+
     restartBot().catch(() => {});
     res.json({
       ok: true,

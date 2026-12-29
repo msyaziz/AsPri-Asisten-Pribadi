@@ -1,6 +1,3 @@
--- 0006_recurring_bills.sql
--- Sesuai prd.md §9.3 & §8.12
-
 CREATE TABLE IF NOT EXISTS recurring_bills (
   id                  SERIAL PRIMARY KEY,
   name                TEXT NOT NULL,

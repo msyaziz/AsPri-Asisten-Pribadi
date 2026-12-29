@@ -1,10 +1,3 @@
-/**
- * Halaman Status Bot (#/bot) — mengikuti 11-status-bot.desktop.svg, design-system.md, dan rules.md.
- * AutoAnimate aktif pada daftar antrean konfirmasi (rules.md §3.3).
- * Polling tiap 15 detik, berhenti otomatis saat tab tersembunyi atau halaman ditinggalkan (rules.md §7.2).
- * Seluruh teks dinamis dimasukkan lewat textContent (anti-XSS).
- */
-
 import { api } from '../api.js';
 import { bus, showToast } from '../state.js';
 import { el, icon, iconChip } from '../utils/dom.js';

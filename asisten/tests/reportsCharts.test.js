@@ -1,17 +1,3 @@
-/**
- * Test Checkpoint 6E — Grafik dan Laporan di Dashboard.
- * Sesuai 06-fase6-fitur-lanjutan.md §6E dan prd.md §5.3, §10, §14.
- *
- * Cakupan:
- *   1. Keamanan & Otentikasi: seluruh endpoint /api/reports/* menolak akses tanpa login (401)
- *   2. GET /api/reports/by-category: ringkasan kategori & total pengeluaran (dukung range & date filter)
- *   3. GET /api/reports/trend: tren pemasukan vs pengeluaran 6 bulan terakhir
- *   4. GET /api/reports/monthly: ringkasan bulanan
- *   5. GET /api/reports/progress: progres kantong anggaran & target tabungan
- *   6. Frontend Web: index.html memuat Chart.js CDN & navigasi #/laporan
- *   7. Frontend Web: berkas modul /js/pages/laporan.js disajikan statis dengan benar
- */
-
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { pool } from '../src/db/pool.js';
 import { createServer } from '../src/api/server.js';
@@ -31,7 +17,6 @@ describe('Checkpoint 6E — Grafik & Laporan di Dashboard (Chart.js & Reports AP
     await ensureCurrentPeriod();
     await createAdmin(testEmail, testPassword);
 
-    // Siapkan 1 target tabungan dummy untuk menguji endpoint progress
     const goal = await addGoal({
       name: 'TEST_REPORTS_6E_GOAL',
       targetAmount: 3_000_000,
@@ -69,9 +54,6 @@ describe('Checkpoint 6E — Grafik & Laporan di Dashboard (Chart.js & Reports AP
     await pool.query("DELETE FROM savings_goals WHERE name = 'TEST_REPORTS_6E_GOAL'");
   });
 
-  // ─────────────────────────────────────────────
-  // 1. Keamanan: 401 tanpa autentikasi
-  // ─────────────────────────────────────────────
   it('1. Seluruh endpoint /api/reports/* menolak akses tanpa login (401)', async () => {
     const endpoints = [
       '/api/reports/by-category',
@@ -89,9 +71,6 @@ describe('Checkpoint 6E — Grafik & Laporan di Dashboard (Chart.js & Reports AP
     }
   });
 
-  // ─────────────────────────────────────────────
-  // 2. GET /api/reports/by-category
-  // ─────────────────────────────────────────────
   it('2. GET /api/reports/by-category mengembalikan distribusi kategori & total pengeluaran', async () => {
     const res = await fetch(`${baseUrl}/api/reports/by-category?range=this_month`, {
       headers: { Cookie: authCookie },
@@ -106,9 +85,6 @@ describe('Checkpoint 6E — Grafik & Laporan di Dashboard (Chart.js & Reports AP
     expect(typeof body.data.totalSpending).toBe('number');
   });
 
-  // ─────────────────────────────────────────────
-  // 3. GET /api/reports/trend
-  // ─────────────────────────────────────────────
   it('3. GET /api/reports/trend?months=6 mengembalikan data tren pemasukan & pengeluaran', async () => {
     const res = await fetch(`${baseUrl}/api/reports/trend?months=6`, {
       headers: { Cookie: authCookie },
@@ -128,9 +104,6 @@ describe('Checkpoint 6E — Grafik & Laporan di Dashboard (Chart.js & Reports AP
     expect(typeof first.expense).toBe('number');
   });
 
-  // ─────────────────────────────────────────────
-  // 4. GET /api/reports/monthly
-  // ─────────────────────────────────────────────
   it('4. GET /api/reports/monthly mengembalikan ringkasan keuangan bulanan', async () => {
     const res = await fetch(`${baseUrl}/api/reports/monthly`, {
       headers: { Cookie: authCookie },
@@ -143,9 +116,6 @@ describe('Checkpoint 6E — Grafik & Laporan di Dashboard (Chart.js & Reports AP
     expect(body.data).toHaveProperty('spending');
   });
 
-  // ─────────────────────────────────────────────
-  // 5. GET /api/reports/progress
-  // ─────────────────────────────────────────────
   it('5. GET /api/reports/progress mengembalikan data progres kantong dan target tabungan', async () => {
     const res = await fetch(`${baseUrl}/api/reports/progress`, {
       headers: { Cookie: authCookie },
@@ -158,34 +128,25 @@ describe('Checkpoint 6E — Grafik & Laporan di Dashboard (Chart.js & Reports AP
     expect(Array.isArray(body.data.pockets)).toBe(true);
     expect(Array.isArray(body.data.goals)).toBe(true);
 
-    // Cek target tabungan yang kita buat
     const foundGoal = body.data.goals.find((g) => g.id === testGoalId);
     expect(foundGoal).toBeDefined();
     expect(foundGoal.targetAmount).toBe(3_000_000);
     expect(foundGoal.progressAmount).toBe(600_000);
-    expect(foundGoal.progressPercent).toBe(20); // 600k / 3jt = 20%
+    expect(foundGoal.progressPercent).toBe(20);
   });
 
-  // ─────────────────────────────────────────────
-  // 6. Frontend: Chart.js CDN & Navigasi di index.html
-  // ─────────────────────────────────────────────
   it('6. index.html memuat Chart.js dari CDN dan memiliki link navigasi #/laporan', async () => {
     const res = await fetch(`${baseUrl}/`);
     expect(res.status).toBe(200);
     const html = await res.text();
 
-    // Chart.js CDN
     expect(html).toContain('cdn.jsdelivr.net/npm/chart.js');
 
-    // Sidebar navigation link
     expect(html).toContain('href="#/laporan"');
     expect(html).toContain('data-route="#/laporan"');
     expect(html).toContain('Laporan & Grafik');
   });
 
-  // ─────────────────────────────────────────────
-  // 7. Frontend: Modul /js/pages/laporan.js
-  // ─────────────────────────────────────────────
   it('7. Berkas modul SPA /js/pages/laporan.js disajikan statis dengan benar', async () => {
     const res = await fetch(`${baseUrl}/js/pages/laporan.js`);
     expect(res.status).toBe(200);

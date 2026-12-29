@@ -1,7 +1,6 @@
 import jwt from 'jsonwebtoken';
 import env from '../../config/env.js';
 
-// Cache untuk JWKS / public certs
 let certsCache = null;
 let certsCacheExpiry = 0;
 
@@ -16,7 +15,7 @@ export async function fetchCerts(certsUrl) {
   }
   const data = await res.json();
   certsCache = data;
-  certsCacheExpiry = now + 10 * 60 * 1000; // cache 10 menit
+  certsCacheExpiry = now + 10 * 60 * 1000;
   return data;
 }
 
@@ -25,17 +24,6 @@ export function clearCertsCache() {
   certsCacheExpiry = 0;
 }
 
-/**
- * Factory middleware untuk verifikasi Cloudflare Access JWT.
- * Default non-aktif (CF_ACCESS_ENABLED=false).
- *
- * @param {Object} [options]
- * @param {boolean} [options.enabled] - Override status aktif (default env.CF_ACCESS_ENABLED)
- * @param {string} [options.teamDomain] - Override team domain (default env.CF_ACCESS_TEAM_DOMAIN)
- * @param {string} [options.aud] - Override audience (default env.CF_ACCESS_AUD)
- * @param {string} [options.publicKey] - Override public key PEM langsung (berguna untuk testing)
- * @param {string} [options.jwksUri] - Custom JWKS / certs URI
- */
 export function createCloudflareAccessMiddleware(options = {}) {
   return async function cloudflareAccessMiddleware(req, res, next) {
     const isEnabled = options.enabled !== undefined ? options.enabled : env.CF_ACCESS_ENABLED;
@@ -66,7 +54,6 @@ export function createCloudflareAccessMiddleware(options = {}) {
           `https://${teamDomain}.cloudflareaccess.com/cdn-cgi/access/certs`;
         const certs = await fetchCerts(certsUrl);
 
-        // Ambil kid dari header JWT jika ada
         const decodedToken = jwt.decode(token, { complete: true });
         const kid = decodedToken?.header?.kid;
 
@@ -111,4 +98,3 @@ export function createCloudflareAccessMiddleware(options = {}) {
 }
 
 export default createCloudflareAccessMiddleware;
-

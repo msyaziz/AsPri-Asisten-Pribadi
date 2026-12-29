@@ -15,12 +15,6 @@ pool.on('error', (err) => {
   logger.error({ err: err.message }, 'Unexpected error on idle PostgreSQL client');
 });
 
-/**
- * Helper eksekusi query SQL berparameter.
- * @param {string} text
- * @param {Array<any>} [params]
- * @returns {Promise<pg.QueryResult>}
- */
 export async function query(text, params) {
   return pool.query(text, params);
 }

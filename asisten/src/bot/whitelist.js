@@ -8,11 +8,6 @@ import { incrementDroppedCount } from './connection.js';
 let cachedWhitelist = null;
 let lastCacheTime = 0;
 
-/**
- * Mengambil konfigurasi whitelist dari database (tabel settings) dengan fallback ke .env.
- * Menggunakan in-memory cache selama 60 detik.
- * @returns {Promise<{ whitelistJid: string, whitelistLid: string }>}
- */
 export async function getWhitelistConfig() {
   const now = Date.now();
   if (cachedWhitelist && now - lastCacheTime < CONSTANTS.SETTINGS_CACHE_TTL_MS) {
@@ -46,11 +41,6 @@ export async function getWhitelistConfig() {
   return cachedWhitelist;
 }
 
-/**
- * Cek apakah JID pengirim cocok dengan nomor pemilik yang terdaftar di whitelist.
- * @param {string} jid
- * @returns {Promise<boolean>}
- */
 export async function isAllowed(jid) {
   if (!jid) return false;
   const normalized = normalizeJid(jid);
@@ -62,10 +52,6 @@ export async function isAllowed(jid) {
   return false;
 }
 
-/**
- * Mencatat pesan yang dibuang ke database (tanpa isi pesan demi privasi).
- * @param {string} reason
- */
 export async function recordDroppedMessage(reason = 'unauthorized_jid') {
   incrementDroppedCount();
   try {

@@ -29,10 +29,8 @@ import { extractReceiptFromImage } from '../ai/vision.js';
 import { createReceipt, updateReceipt } from '../services/receipts.js';
 import { isPairingActive, recordPairingJid } from '../services/settings.js';
 
-// Antrean serial untuk seluruh pemrosesan pesan (concurrency: 1) demi stabilitas RAM & urutan pesan
 const messageProcessingQueue = new PQueue({ concurrency: 1 });
 
-// Rate limit lokal (30 pesan / menit)
 const userMessageTimestamps = [];
 let lastRateLimitWarningTime = 0;
 
@@ -55,11 +53,6 @@ function checkLocalRateLimit() {
   return 'ok';
 }
 
-/**
- * Memeriksa apakah ID pesan sudah pernah diproses sebelumnya (dedupe).
- * @param {string} messageId
- * @returns {Promise<boolean>} True jika pesan baru, false jika duplikat
- */
 async function deduplicateMessage(messageId) {
   if (!messageId) return true;
   try {
@@ -77,14 +70,8 @@ async function deduplicateMessage(messageId) {
   }
 }
 
-/**
- * Router utama penanganan pesan Baileys (Pipeline Fase 2).
- * Spesifikasi: 00-konteks-aplikasi.md Bagian 9 & 02-fase2-keuangan-inti.md
- *
- * @param {any} upsert Objek messages.upsert dari Baileys
- */
 export async function handleMessagesUpsert(upsert) {
-  // Hanya proses event tipe 'notify'
+
   if (upsert.type !== 'notify' || !Array.isArray(upsert.messages)) {
     return;
   }
@@ -94,16 +81,11 @@ export async function handleMessagesUpsert(upsert) {
   }
 }
 
-/**
- * Pipeline pemrosesan satu pesan WhatsApp.
- * @param {any} msg
- */
 export async function processSingleMessage(msg) {
   try {
     const key = msg.key;
     if (!key) return;
 
-    // 1. Filter dasar: fromMe, grup (@g.us), status broadcast, newsletter
     if (key.fromMe) return;
 
     const rawRemoteJid = key.remoteJid || '';
@@ -119,7 +101,6 @@ export async function processSingleMessage(msg) {
     const senderJid = normalizeJid(rawRemoteJid);
     const participantJid = key.participant ? normalizeJid(key.participant) : null;
 
-    // 2. Mode Pairing vs Whitelist Gate (via service settings: mendukung .env & dashboard F5c)
     if (await isPairingActive()) {
       await recordPairingJid(senderJid);
       if (participantJid && participantJid !== senderJid) {
@@ -132,10 +113,9 @@ export async function processSingleMessage(msg) {
       if (participantJid) console.log(`   - participant : "${participantJid}"`);
       console.log('💡 Gunakan JID di atas untuk WHITELIST_JID.');
       console.log('======================================================\n');
-      return; // Dalam mode pairing, bot tidak membalas apa pun
+      return;
     }
 
-    // Periksa apakah sender JID terdaftar di whitelist
     const allowed = (await isAllowed(senderJid)) || (participantJid && (await isAllowed(participantJid)));
     if (!allowed) {
       logger.info({ senderJid }, 'Pesan dari nomor non-whitelist diabaikan diam-diam.');
@@ -143,17 +123,14 @@ export async function processSingleMessage(msg) {
       return;
     }
 
-    // 3. Deduplikasi pesan (processed_messages)
     const isNew = await deduplicateMessage(key.id);
     if (!isNew) {
       logger.debug({ messageId: key.id }, 'Pesan duplikat diabaikan.');
       return;
     }
 
-    // 4. Ekstraksi konten pesan
     const { text, hasMedia, quotedStanzaId } = extractContent(msg);
 
-    // 5. Rate limit lokal (30 pesan/menit)
     const rateStatus = checkLocalRateLimit();
     if (rateStatus === 'drop') {
       logger.warn('Rate limit lokal terlampaui, pesan diabaikan.');
@@ -164,7 +141,6 @@ export async function processSingleMessage(msg) {
       return;
     }
 
-    // Lazy Closure: Pastikan tidak ada periode masa lalu yang belum ditutup
     try {
       const dt = nowWib();
       await ensurePreviousPeriodsClosed(dt.year, dt.month);
@@ -172,14 +148,12 @@ export async function processSingleMessage(msg) {
       logger.warn({ err: err.message }, 'Gagal menjalankan lazy closure periode');
     }
 
-    // 6. Cek pending_actions (konfirmasi ya / tidak / pilihan angka kategori -> via service tunggal F3)
     if (text) {
       const active = await getActivePendingAction();
       if (active) {
         const payload = typeof active.payload === 'string' ? JSON.parse(active.payload) : active.payload;
         const lower = text.trim().toLowerCase();
 
-        // Kasus 1: Pembatalan eksplisit (tidak / batal / gak / cancel)
         if (lower === 'tidak' || lower === 'nggak' || lower === 'gak' || lower === 'batal' || lower === 'cancel') {
           await rejectPendingAction(active.id, { source: 'wa' });
           const cancelMsg = 'Aksi telah dibatalkan.';
@@ -189,7 +163,6 @@ export async function processSingleMessage(msg) {
           return;
         }
 
-        // Kasus 2: Konfirmasi pemilihan kategori (Lapis 3: pilih_kategori)
         if (active.type === 'pilih_kategori') {
           const categories = payload.categories || [];
           try {
@@ -229,7 +202,6 @@ export async function processSingleMessage(msg) {
           }
         }
 
-        // Kasus 3: Konfirmasi ya/tidak biasa ('konfirmasi_aksi', 'struk', dll)
         if (lower === 'ya' || lower === 'y' || lower === 'ok' || lower === 'lanjut') {
           const confirmed = await confirmPendingAction(
             active.id,
@@ -258,7 +230,6 @@ export async function processSingleMessage(msg) {
       }
     }
 
-    // 7. Regex fast-path commands (ping, bantuan, saldo, kantong, batal, ralat, reset)
     if (text) {
       const regexReply = await handleRegexCommand(text, { quotedStanzaId });
       if (regexReply) {
@@ -269,7 +240,6 @@ export async function processSingleMessage(msg) {
       }
     }
 
-    // 8. Foto Struk (Fase 6 Vision)
     if (hasMedia && mediaType === 'image') {
       try {
         await sendText(rawRemoteJid, 'Sedang membaca foto struk belanja...');
@@ -293,7 +263,6 @@ export async function processSingleMessage(msg) {
           status: 'pending',
         });
 
-        // Tentukan kategori dari caption teks atau nama merchant
         let cat = null;
         if (text) {
           cat = await findCategoryByRule(text);
@@ -309,7 +278,6 @@ export async function processSingleMessage(msg) {
         const categoryName = cat?.name || 'Tanpa Kategori';
         const pocketId = cat?.default_pocket_id || null;
 
-        // Buat pending action tipe 'struk'
         await createPendingAction({
           type: 'struk',
           payload: {
@@ -349,33 +317,27 @@ export async function processSingleMessage(msg) {
       }
     }
 
-    // Media selain gambar (video, audio, dll) tanpa teks
     if (hasMedia && !text) {
       await sendText(rawRemoteJid, 'Hanya format foto struk (gambar) yang didukung saat ini.');
       return;
     }
 
-    // Jika pesan kosong (mis. protokol/sticker tanpa teks)
     if (!text) {
       return;
     }
 
-    // 9. Sensitive filter check
     if (isSensitive(text)) {
       logger.info('Pesan mengandung kata sensitif, menolak memproses ke Groq.');
       await sendText(rawRemoteJid, SENSITIVE_WARNING_MESSAGE);
       return;
     }
 
-    // 10. Agentic AI (Fase 2: Understand -> Validate -> Execute -> Respond)
     logger.info('Meneruskan pesan ke AI Agent (Understand)...');
     const understood = await understandMessage(text);
     logger.info({ intent: understood.intent, actionsCount: understood.actions?.length }, 'Hasil pemahaman AI');
 
-    // Catat pesan pengguna ke memori riwayat chat
     await addChatMessage('user', text);
 
-    // Kasus 1: Obrolan santai biasa tanpa aksi keuangan
     if (understood.intent === 'chat_biasa' || (understood.actions.length === 0 && !understood.clarification)) {
       const aiReply = await replyChat(text);
       await sendText(rawRemoteJid, aiReply);
@@ -383,7 +345,6 @@ export async function processSingleMessage(msg) {
       return;
     }
 
-    // Kasus 2: Pesan ambigu memerlukan klarifikasi
     if (understood.intent === 'klarifikasi') {
       const clarifyMsg = understood.clarification || 'Bisa tolong jelaskan kembali atau diperinci maksud pesanmu?';
       await sendText(rawRemoteJid, clarifyMsg);
@@ -391,10 +352,9 @@ export async function processSingleMessage(msg) {
       return;
     }
 
-    // Kasus 3: Menjalankan daftar aksi keuangan
     const replies = [];
     const executedResults = [];
-    const lowBalanceWarnings = []; // kumpulkan peringatan kantong menipis
+    const lowBalanceWarnings = [];
 
     for (const action of understood.actions) {
       const res = await executeTool(action, {
@@ -406,7 +366,6 @@ export async function processSingleMessage(msg) {
       replies.push(res.reply);
       executedResults.push({ action, res });
 
-      // Kumpulkan peringatan kantong menipis dari transaksi yang berhasil
       if (res.data?.lowBalanceAlert) {
         const { pocketName, balance, allocAmount } = res.data.lowBalanceAlert;
         const pct = allocAmount > 0n ? Math.round(Number((balance * 100n) / allocAmount)) : 0;
@@ -415,13 +374,11 @@ export async function processSingleMessage(msg) {
         );
       }
 
-      // Jika salah satu aksi masuk ke pending (butuh konfirmasi), stop aksi berikutnya
       if (res.status === 'pending') {
         break;
       }
     }
 
-    // Gabungkan reply + peringatan kantong menipis
     const warningText =
       lowBalanceWarnings.length > 0 ? '\n\n' + lowBalanceWarnings.join('\n') : '';
     const combinedReply = replies.join('\n\n---\n\n') + warningText;

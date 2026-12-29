@@ -12,7 +12,6 @@ import {
 
 const router = Router();
 
-// GET /api/events
 router.get('/', async (req, res) => {
   try {
     const filter = {
@@ -45,7 +44,6 @@ const createEventSchema = z.object({
   remindOffsets: z.array(z.number()).optional(),
 });
 
-// POST /api/events
 router.post('/', async (req, res) => {
   const parsed = createEventSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -70,7 +68,6 @@ router.post('/', async (req, res) => {
   }
 });
 
-// GET /api/events/:id
 router.get('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {
@@ -108,7 +105,6 @@ const updateEventSchema = z.object({
   recurrence: z.string().nullable().optional(),
 });
 
-// PATCH /api/events/:id
 router.patch('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {
@@ -140,7 +136,6 @@ router.patch('/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/events/:id
 router.delete('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {
@@ -161,7 +156,6 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
-// POST /api/events/:id/restore
 router.post('/:id/restore', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {
@@ -182,7 +176,6 @@ router.post('/:id/restore', async (req, res) => {
   }
 });
 
-// POST /api/events/:id/complete
 router.post('/:id/complete', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {

@@ -1,8 +1,3 @@
-/**
- * Service Transaksi & Uang Bulanan.
- * Sesuai prd.md §8.1-8.3, §9.3-9.5 dan 02-fase2-keuangan-inti.md.
- */
-
 import { pool } from '../db/pool.js';
 import { getPeriodByDate, getPeriodById, getMainBalance, getTotalMoney } from './periods.js';
 import { getPocketBalances } from './pockets.js';
@@ -20,10 +15,6 @@ function createServiceError(code, statusCode, message) {
   return err;
 }
 
-/**
- * Fungsi murni menghitung pembagian alokasi uang bulanan dan sisa saldo utama (F10).
- * @param {{ totalMonthlyIncome: bigint, existingIncomeTotal: bigint, currentMainBalance: bigint, pocketRows: Array<{ pocket_id: number, pocket_name: string, alloc_percent: any, alloc_amount: any }> }} params
- */
 export function calculateMonthlyAllocationPreview({
   totalMonthlyIncome,
   existingIncomeTotal,
@@ -74,24 +65,6 @@ export function calculateMonthlyAllocationPreview({
   };
 }
 
-/**
- * Mencatat transaksi baru (pengeluaran atau pemasukan).
- * @param {object} params
- * @param {number} [params.periodId]
- * @param {'masuk'|'keluar'} params.type
- * @param {number|bigint} params.amount
- * @param {number} [params.categoryId]
- * @param {number} [params.pocketId]
- * @param {string} [params.note]
- * @param {string} [params.txDate] Format YYYY-MM-DD
- * @param {'teks'|'struk'|'dashboard'|'recurring'} [params.source='teks']
- * @param {boolean} [params.isMonthlyIncome=false]
- * @param {number} [params.aiConfidence]
- * @param {string} [params.waMessageId]
- * @param {string} [params.botReplyId]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>} Baris transaksi yang berhasil dibuat
- */
 export async function addTransaction(params, client = pool) {
   const {
     type,
@@ -126,7 +99,6 @@ export async function addTransaction(params, client = pool) {
     periodId = period.id;
   }
 
-  // Jika pocketId tidak diisi dan categoryId ada, ambil default_pocket_id kategori
   let pocketId = initialPocketId;
   if (!pocketId && categoryId) {
     const catRes = await client.query(
@@ -138,7 +110,6 @@ export async function addTransaction(params, client = pool) {
     }
   }
 
-  // Insert transaksi
   const insertRes = await client.query(
     `INSERT INTO transactions (
        period_id, type, amount, category_id, pocket_id, note,
@@ -169,29 +140,17 @@ export async function addTransaction(params, client = pool) {
     amount: BigInt(insertRes.rows[0].amount),
   };
 
-  // Catat di action_log untuk audit & undo
   await client.query(
     `INSERT INTO action_log (entity, entity_id, action, after_data, bot_reply_id)
      VALUES ('transaction', $1, 'create', $2, $3)`,
     [transaction.id, safeJson(transaction), botReplyId]
   );
 
-  // Periksa kantong menipis (Checkpoint E — prd.md §8.9)
   const lowBalanceAlert = await checkLowBalanceAlert(periodId, pocketId, client);
 
   return { ...transaction, lowBalanceAlert };
 }
 
-/**
- * Periksa apakah saldo kantong < 20% dari alokasi setelah transaksi.
- * Jika ya dan low_alert_sent = FALSE, tandai sebagai sudah dikirim dan return info peringatan.
- * Idempoten: hanya alert sekali per kantong per periode.
- *
- * @param {number} periodId
- * @param {number|null} pocketId
- * @param {import('pg').PoolClient} client
- * @returns {Promise<{ pocketName: string, balance: bigint, allocAmount: bigint }|null>}
- */
 export async function checkLowBalanceAlert(periodId, pocketId, client = pool) {
   if (!pocketId) return null;
 
@@ -219,19 +178,17 @@ export async function checkLowBalanceAlert(periodId, pocketId, client = pool) {
   if (res.rows.length === 0) return null;
 
   const row = res.rows[0];
-  if (row.low_alert_sent) return null; // sudah dikirim sebelumnya
+  if (row.low_alert_sent) return null;
 
   const allocAmount = BigInt(row.alloc_amount) + BigInt(row.rollover_in);
-  if (allocAmount <= 0n) return null; // kantong tidak punya alokasi
+  if (allocAmount <= 0n) return null;
 
   const totalSpent = BigInt(row.total_spent);
   const balance = allocAmount - totalSpent;
 
-  // Threshold: < 20% dari alokasi
-  const threshold = allocAmount / 5n; // 20%
+  const threshold = allocAmount / 5n;
   if (balance >= threshold) return null;
 
-  // Tandai low_alert_sent = TRUE (idempoten)
   await client.query(
     `UPDATE period_pockets
      SET low_alert_sent = TRUE
@@ -246,18 +203,6 @@ export async function checkLowBalanceAlert(periodId, pocketId, client = pool) {
   };
 }
 
-/**
- * Mencatat uang bulanan (gaji) dan secara otomatis menghitung alokasi untuk tiap kantong aktif.
- * @param {object} params
- * @param {number} [params.periodId]
- * @param {number|bigint} params.amount
- * @param {'tambah'|'ganti'} [params.mode='tambah']
- * @param {string} [params.txDate]
- * @param {string} [params.waMessageId]
- * @param {string} [params.botReplyId]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function setMonthlyIncome(params, externalClient = pool) {
   const {
     amount,
@@ -295,7 +240,6 @@ export async function setMonthlyIncome(params, externalClient = pool) {
       }
     }
 
-    // Cek apakah periode sudah memiliki transaksi uang bulanan aktif
     const existingRes = await client.query(
       `SELECT id, amount
        FROM transactions
@@ -435,20 +379,6 @@ export async function setMonthlyIncome(params, externalClient = pool) {
   }
 }
 
-/**
- * Mengambil transaksi berdasarkan filter.
- * @param {object} filter
- * @param {number} [filter.periodId]
- * @param {number} [filter.pocketId]
- * @param {number} [filter.categoryId]
- * @param {'masuk'|'keluar'} [filter.type]
- * @param {string} [filter.dateFrom]
- * @param {string} [filter.dateTo]
- * @param {number} [filter.limit=50]
- * @param {number} [filter.offset=0]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<Array<object>>}
- */
 export async function getTransactions(filter = {}, client = pool) {
   const {
     periodId,
@@ -471,7 +401,7 @@ export async function getTransactions(filter = {}, client = pool) {
   if (deleted === true || deleted === 'true') {
     conditions.push('t.deleted_at IS NOT NULL');
   } else if (deleted === 'all') {
-    // semua (termasuk yang di-soft-delete)
+
   } else {
     conditions.push('t.deleted_at IS NULL');
   }
@@ -529,7 +459,6 @@ export async function getTransactions(filter = {}, client = pool) {
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-  // Hitung total untuk paginasi
   const countSql = `
     SELECT COUNT(t.id)::int AS total
     FROM transactions t
@@ -576,12 +505,6 @@ export async function getTransactions(filter = {}, client = pool) {
   };
 }
 
-/**
- * Mengambil transaksi berdasarkan ID.
- * @param {number|bigint} id
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object|null>}
- */
 export async function getTransactionById(id, client = pool) {
   const res = await client.query(
     `SELECT t.*, p.name AS pocket_name, c.name AS category_name
@@ -598,14 +521,6 @@ export async function getTransactionById(id, client = pool) {
   };
 }
 
-/**
- * Menghapus transaksi (soft-delete).
- * @param {number|bigint} id
- * @param {object} [opts]
- * @param {string} [opts.botReplyId]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function deleteTransaction(id, opts = {}, client = pool) {
   const existing = await getTransactionById(id, client);
   if (!existing || existing.deleted_at) {
@@ -618,14 +533,12 @@ export async function deleteTransaction(id, opts = {}, client = pool) {
   );
   const deleted = res.rows[0];
 
-  // Catat di action_log
   await client.query(
     `INSERT INTO action_log (entity, entity_id, action, before_data, after_data, bot_reply_id)
      VALUES ('transaction', $1, 'delete', $2, $3, $4)`,
     [id, safeJson(existing), safeJson(deleted), opts.botReplyId || null]
   );
 
-  // Jika transaksi yang dihapus adalah uang bulanan, hitung ulang alokasi
   if (existing.is_monthly_income) {
     await recalculateMonthlyAllocations(existing.period_id, client);
   }
@@ -633,20 +546,6 @@ export async function deleteTransaction(id, opts = {}, client = pool) {
   return deleted;
 }
 
-/**
- * Memperbarui transaksi (koreksi / ralat).
- * Menyimpan nilai lama di action_log.before_data untuk keperluan audit/undo.
- * @param {number|bigint} id
- * @param {object} patch
- * @param {number|bigint} [patch.amount]
- * @param {number} [patch.categoryId]
- * @param {number} [patch.pocketId]
- * @param {string} [patch.note]
- * @param {object} [opts]
- * @param {string} [opts.botReplyId]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function updateTransaction(id, patch, opts = {}, client = pool) {
   const existing = await getTransactionById(id, client);
   if (!existing || existing.deleted_at) {
@@ -683,14 +582,12 @@ export async function updateTransaction(id, patch, opts = {}, client = pool) {
   const res = await client.query(sql, values);
   const updated = res.rows[0];
 
-  // Catat di action_log
   await client.query(
     `INSERT INTO action_log (entity, entity_id, action, before_data, after_data, bot_reply_id)
      VALUES ('transaction', $1, 'update', $2, $3, $4)`,
     [id, safeJson(existing), safeJson(updated), opts.botReplyId || null]
   );
 
-  // Jika yang diubah uang bulanan, hitung ulang alokasi
   if (existing.is_monthly_income) {
     await recalculateMonthlyAllocations(existing.period_id, client);
   }
@@ -701,11 +598,6 @@ export async function updateTransaction(id, patch, opts = {}, client = pool) {
   };
 }
 
-/**
- * Hitung ulang alokasi uang bulanan di suatu periode.
- * @param {number} periodId
- * @param {import('pg').PoolClient} [client]
- */
 async function recalculateMonthlyAllocations(periodId, client = pool) {
   const incomeRes = await client.query(
     `SELECT COALESCE(SUM(amount), 0) AS total
@@ -734,12 +626,6 @@ async function recalculateMonthlyAllocations(periodId, client = pool) {
   }
 }
 
-/**
- * Memulihkan transaksi yang dihapus (restore soft-delete).
- * @param {number|bigint} id
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function restoreTransaction(id, client = pool) {
   const existing = await getTransactionById(id, client);
   if (!existing) {
@@ -770,4 +656,3 @@ export async function restoreTransaction(id, client = pool) {
     amount: BigInt(restored.amount),
   };
 }
-

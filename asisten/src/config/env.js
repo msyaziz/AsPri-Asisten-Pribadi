@@ -34,7 +34,6 @@ const envSchema = z
 
     DATA_DIR: z.string().default('./data'),
 
-    // Fase 5: Dashboard & Auth
     COOKIE_SECURE: z
       .preprocess((val) => {
         if (typeof val === 'string') return val.toLowerCase() === 'true';
@@ -59,7 +58,6 @@ const envSchema = z
       process.env.MIGRATION_MODE === '1' ||
       process.argv.some((arg) => arg.includes('migrate'));
 
-    // Bila bukan pairing mode, WHITELIST_JID wajib ada
     if (!data.PAIRING_MODE && !data.WHITELIST_JID) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -68,7 +66,6 @@ const envSchema = z
       });
     }
 
-    // Bila bukan dalam mode migrasi mandiri, GROQ_API_KEY dan GROQ_TEXT_MODEL wajib ada
     if (!isMigration) {
       if (!data.GROQ_API_KEY) {
         ctx.addIssue({

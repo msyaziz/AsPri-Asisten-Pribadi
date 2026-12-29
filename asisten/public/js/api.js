@@ -1,8 +1,3 @@
-/**
- * API Client dengan penanganan 401 dan proteksi CSRF.
- * Sesuai prd.md §14 dan 05-fase5-dashboard-web.md §4.
- */
-
 class ApiError extends Error {
   constructor(message, status, code, details) {
     super(message);
@@ -19,7 +14,6 @@ export async function request(url, options = {}) {
     ...(options.headers || {}),
   };
 
-  // Pastikan Origin dikirim untuk proteksi CSRF saat mengubah data
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
     headers['Origin'] = window.location.origin;
   }
@@ -38,7 +32,6 @@ export async function request(url, options = {}) {
     credentials: 'same-origin',
   });
 
-  // Penanganan otomatis 401 Unauthorized -> Arahkan ke halaman login
   if (response.status === 401) {
     if (!window.location.hash.startsWith('#/login')) {
       window.location.hash = '#/login';

@@ -72,7 +72,7 @@ describe('Urutan 8 (F5a) — Pengaturan: Ganti Kata Sandi', () => {
   });
 
   it('2. Ganti kata sandi sukses: token lama ditolak (401), cookie baru tetap hidup, login sandi lama gagal & sandi baru sukses', async () => {
-    // Login sesi lain sebelum penggantian untuk menguji invalidasi token lama
+
     const otherLogin = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -97,19 +97,16 @@ describe('Urutan 8 (F5a) — Pengaturan: Ganti Kata Sandi', () => {
     const freshCookie = res.headers.get('set-cookie');
     expect(freshCookie).toBeTruthy();
 
-    // Token lama dari sesi lain harus ditolak 401
     const oldMe = await fetch(`${baseUrl}/api/auth/me`, {
       headers: { Cookie: oldSessionCookie },
     });
     expect(oldMe.status).toBe(401);
 
-    // Cookie baru dari respons ganti sandi harus tetap valid
     const newMe = await fetch(`${baseUrl}/api/auth/me`, {
       headers: { Cookie: freshCookie },
     });
     expect(newMe.status).toBe(200);
 
-    // Login dengan sandi lama -> 401; sandi baru -> 200
     const loginOld = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -137,7 +134,7 @@ describe('Urutan 8 (F5a) — Pengaturan: Ganti Kata Sandi', () => {
           new_password: 'AnotherValidPassword123!',
         }),
       });
-      // Percobaan 1 berhasil sebelumnya (total limit 5 termasuk request #2 diatas)
+
       expect([401, 429]).toContain(r.status);
     }
 
@@ -162,7 +159,7 @@ describe('Urutan 8 (F5a) — Pengaturan: Ganti Kata Sandi', () => {
       },
     });
     const testLogger = pino({ redact: logger.bindings ? undefined : undefined }, stream);
-    // Uji konfigurasi redaksi dari modul logger
+
     const captured = [];
     const customLogger = pino(
       {

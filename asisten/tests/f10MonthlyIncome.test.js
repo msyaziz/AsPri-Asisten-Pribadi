@@ -89,7 +89,6 @@ describe('Urutan 12 (F10) — Rail: Uang Bulanan (dry_run, mode, undo ganti)', (
     expect(byName['Hiburan']).toBe(750000);
     expect(byName['Darurat']).toBe(300000);
 
-    // Pastikan DB tetap kosong
     const txCnt = await pool.query('SELECT COUNT(*)::int AS cnt FROM transactions WHERE period_id = $1', [
       periodId,
     ]);
@@ -97,7 +96,7 @@ describe('Urutan 12 (F10) — Rail: Uang Bulanan (dry_run, mode, undo ganti)', (
   });
 
   it('2. Input kedua tanpa mode -> 409 MODE_REQUIRED; tambah menjumlahkan; ganti mengganti + F2 undo mengembalikan nilai lama', async () => {
-    // Input pertama (periode masih kosong, mode boleh diabaikan)
+
     const firstRes = await fetch(`${baseUrl}/api/periods/${periodId}/monthly-income`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Cookie: authCookie },
@@ -106,7 +105,6 @@ describe('Urutan 12 (F10) — Rail: Uang Bulanan (dry_run, mode, undo ganti)', (
     expect(firstRes.status).toBe(200);
     expect((await firstRes.json()).data.monthly_income_after).toBe(3000000);
 
-    // Input kedua tanpa mode -> 409 MODE_REQUIRED
     const noModeRes = await fetch(`${baseUrl}/api/periods/${periodId}/monthly-income`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Cookie: authCookie },
@@ -115,7 +113,6 @@ describe('Urutan 12 (F10) — Rail: Uang Bulanan (dry_run, mode, undo ganti)', (
     expect(noModeRes.status).toBe(409);
     expect((await noModeRes.json()).error.code).toBe('MODE_REQUIRED');
 
-    // Mode tambah (+ 1.000.000 -> total 4.000.000)
     const addRes = await fetch(`${baseUrl}/api/periods/${periodId}/monthly-income`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Cookie: authCookie },
@@ -128,7 +125,6 @@ describe('Urutan 12 (F10) — Rail: Uang Bulanan (dry_run, mode, undo ganti)', (
     expect(totalBeforeReplace.grandTotal).toBe(4000000n);
     expect(totalBeforeReplace.mainBalance + totalBeforeReplace.pocketTotal).toBe(4000000n);
 
-    // Mode ganti (menjadi 5.000.000)
     const replaceRes = await fetch(`${baseUrl}/api/periods/${periodId}/monthly-income`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Cookie: authCookie },
@@ -141,7 +137,6 @@ describe('Urutan 12 (F10) — Rail: Uang Bulanan (dry_run, mode, undo ganti)', (
     const totalAfterReplace = await getTotalMoney(periodId);
     expect(totalAfterReplace.grandTotal).toBe(5000000n);
 
-    // Batalkan aksi ganti lewat F2 (POST /api/action-log/:id/undo) -> mengembalikan total 4.000.000 dan alokasi lama
     const logRes = await pool.query(
       `SELECT id FROM action_log WHERE entity = 'transaction' AND entity_id = $1 AND action = 'create'`,
       [replaceBody.data.transaction_id]

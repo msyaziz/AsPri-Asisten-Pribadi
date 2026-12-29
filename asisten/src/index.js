@@ -22,12 +22,11 @@ let server = null;
 
 async function bootstrap() {
   try {
-    // 1. Cek koneksi database PostgreSQL
+
     logger.info('Memeriksa koneksi database PostgreSQL...');
     await pool.query('SELECT 1');
     logger.info('Koneksi database PostgreSQL terverifikasi.');
 
-    // 2. Jalankan migrasi database
     logger.info('Memeriksa migrasi database...');
     const executed = await runMigrations();
     if (executed.length > 0) {
@@ -36,13 +35,10 @@ async function bootstrap() {
       logger.info('Semua migrasi sudah up to date.');
     }
 
-    // 3. Jalankan HTTP server Express
     server = await startServer(env.PORT, env.HOST);
 
-    // 4. Inisialisasi scheduler cron jobs
     initJobs();
 
-    // 5. Inisialisasi bot WhatsApp
     registerMessageHandler(handleMessagesUpsert);
     await startBot();
   } catch (err) {

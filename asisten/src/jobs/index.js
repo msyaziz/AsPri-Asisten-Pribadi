@@ -1,8 +1,3 @@
-/**
- * Scheduler Cron Jobs (node-cron).
- * Sesuai prd.md §8.4, §15, 02-fase2-keuangan-inti.md, 04-fase4-agenda.md.
- */
-
 import cron from 'node-cron';
 import { pool } from '../db/pool.js';
 import { nowWib } from '../utils/time.js';
@@ -19,13 +14,8 @@ import { processRecurringBills } from '../services/bills.js';
 
 const TZ = CONSTANTS.TIMEZONE;
 
-// Menyimpan referensi semua cron task agar bisa dihentikan
 const cronTasks = [];
 
-/**
- * Ambil target JID dari settings DB.
- * @returns {Promise<string|null>}
- */
 async function getTargetJid() {
   try {
     const res = await pool.query("SELECT value FROM settings WHERE key = 'whitelist_jid'");

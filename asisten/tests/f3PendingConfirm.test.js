@@ -166,7 +166,7 @@ describe('Urutan 6 (F3) — Status Bot: Konfirmasi dan Tolak Antrean', () => {
     const sendSpy = vi.spyOn(sender, 'sendText').mockResolvedValue(['mock_wa_reply']);
 
     try {
-      // Skenario A: Konfirmasi lewat dashboard lalu balas "ya" di WA
+
       const paA = await createPendingAction({
         type: 'transaksi_besar',
         payload: {
@@ -189,7 +189,6 @@ describe('Urutan 6 (F3) — Status Bot: Konfirmasi dan Tolak Antrean', () => {
       const dashBody = await dashRes.json();
       createdTxIds.push(dashBody.data.result.transaction_id);
 
-      // Pastikan balas "ya" di WA tidak membuat transaksi kedua
       await processSingleMessage({
         key: { id: 'WA_SYNC_A_' + Date.now(), remoteJid: jid, fromMe: false },
         message: { conversation: 'ya' },
@@ -200,7 +199,6 @@ describe('Urutan 6 (F3) — Status Bot: Konfirmasi dan Tolak Antrean', () => {
       );
       expect(txA.rows.length).toBe(1);
 
-      // Skenario B: Konfirmasi lewat WA ("ya") lalu coba tekan di dashboard -> 409 PENDING_NOT_WAITING
       const paB = await createPendingAction({
         type: 'transaksi_besar',
         payload: {

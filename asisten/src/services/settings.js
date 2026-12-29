@@ -1,8 +1,3 @@
-/**
- * Service Pengaturan Sistem (Mode Pairing F5c & Konfigurasi AI F5b).
- * Memakai cache TTL pendek (15 detik) yang otomatis di-invalidate saat update.
- */
-
 import { pool } from '../db/pool.js';
 import env from '../config/env.js';
 import { CONSTANTS } from '../config/constants.js';
@@ -28,11 +23,6 @@ function parseJsonSetting(raw, fallback = null) {
   }
 }
 
-/**
- * Mengecek apakah mode pairing aktif (baik dari .env PAIRING_MODE maupun pairing_until di DB).
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<{ active: boolean, source: 'env'|'db', until: string|null }>}
- */
 export async function getPairingState(client = pool) {
   if (env.PAIRING_MODE) {
     return { active: true, source: 'env', until: null };
@@ -69,9 +59,6 @@ export async function isPairingActive(client = pool) {
   return st.active;
 }
 
-/**
- * Mencatat JID yang masuk saat pairing aktif ke bot_events (maks 1x per jam per JID, tanpa isi pesan).
- */
 export async function recordPairingJid(jid, client = pool) {
   if (!jid) return false;
   const recentRes = await client.query(
@@ -93,9 +80,6 @@ export async function recordPairingJid(jid, client = pool) {
   return true;
 }
 
-/**
- * Mengambil status mode pairing lengkap + maks 5 JID terbaru (F5c).
- */
 export async function getPairingSettings(client = pool) {
   const state = await getPairingState(client);
   const jidRes = await client.query(
@@ -118,9 +102,6 @@ export async function getPairingSettings(client = pool) {
   };
 }
 
-/**
- * Mengaktifkan / mematikan mode pairing dari dashboard dengan batas waktu otomatis [P6].
- */
 export async function updatePairingSettings({ enabled, minutes = 10 }, client = pool) {
   let untilIso = null;
   if (enabled) {
@@ -140,9 +121,6 @@ export async function updatePairingSettings({ enabled, minutes = 10 }, client = 
   return getPairingSettings(client);
 }
 
-/**
- * Mengambil batas RPM Groq aktual dari DB settings (cache 15 detik) dengan fallback .env (F5b).
- */
 export async function getAiRpmLimit(client = pool) {
   const now = Date.now();
   if (client === pool && aiRpmCache.value !== null && now < aiRpmCache.expiresAt) {
@@ -166,9 +144,6 @@ export async function getAiRpmLimit(client = pool) {
   return rpm;
 }
 
-/**
- * Mengambil konfigurasi AI & Privasi sebenarnya (F5b) [P4][P5].
- */
 export async function getAiSettings(client = pool) {
   const res = await client.query(
     `SELECT key, value FROM settings WHERE key IN ('groq_rpm_limit', 'groq_zdr_confirmed')`
@@ -192,9 +167,6 @@ export async function getAiSettings(client = pool) {
   };
 }
 
-/**
- * Memperbarui pengaturan AI yang diizinkan (hanya `rpm_limit` dan `zdr_confirmed`).
- */
 export async function updateAiSettings(input = {}, client = pool) {
   if (input.rpm_limit !== undefined) {
     await client.query(

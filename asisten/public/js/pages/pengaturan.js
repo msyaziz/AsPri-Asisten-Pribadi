@@ -1,11 +1,3 @@
-/**
- * Halaman Pengaturan (#/pengaturan) — mengikuti 13-pengaturan.desktop.svg, design-system.md, dan rules.md.
- * Mendukung F5a (ganti kata sandi), F5b (AI & Privasi read-only model + sensitive_filter terkunci),
- * dan F5c (mode pairing auto-off dengan countdown & JID terdeteksi).
- * Tidak menggunakan AutoAnimate (rules.md §3.3).
- * Seluruh teks dinamis dimasukkan lewat textContent (anti-XSS).
- */
-
 import { api } from '../api.js';
 import { showToast } from '../state.js';
 import { el, icon } from '../utils/dom.js';

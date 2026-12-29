@@ -43,7 +43,6 @@ describe('Urutan 2 (F8) — Laporan: rentang Bulan ini / 3 bulan / 6 bulan / Tah
       if (r.name === 'Makanan') makananCatId = r.id;
     }
 
-    // Buat periode terisolasi pada tahun 2018-2019 agar tidak bertabrakan dengan data nyata
     const monthsToCreate = [
       [2018, 10],
       [2018, 11],
@@ -61,7 +60,6 @@ describe('Urutan 2 (F8) — Laporan: rentang Bulan ini / 3 bulan / 6 bulan / Tah
       createdPeriodIds.push(pRes.rows[0].id);
     }
 
-    // Transaksi November 2019: keluar total 1.200.000 (Hiburan 480.000 [7x], Makanan 720.000), masuk 3.000.000
     const insertTx = async (periodId, type, amount, catId, txDate, note, deletedAt = null) => {
       const r = await pool.query(
         `INSERT INTO transactions (period_id, type, amount, category_id, note, tx_date, source, deleted_at)
@@ -72,7 +70,7 @@ describe('Urutan 2 (F8) — Laporan: rentang Bulan ini / 3 bulan / 6 bulan / Tah
     };
 
     await insertTx(periodMap['2019-11'], 'masuk', 3000000, null, '2019-11-01', 'Gaji F8');
-    // 7 transaksi Hiburan = 480.000
+
     const hiburanAmounts = [80000, 70000, 70000, 60000, 60000, 70000, 70000];
     for (let i = 0; i < hiburanAmounts.length; i++) {
       await insertTx(
@@ -84,9 +82,9 @@ describe('Urutan 2 (F8) — Laporan: rentang Bulan ini / 3 bulan / 6 bulan / Tah
         `Hiburan F8 #${i + 1}`
       );
     }
-    // Makanan = 720.000
+
     await insertTx(periodMap['2019-11'], 'keluar', 720000, makananCatId, '2019-11-15', 'Makanan F8');
-    // Transaksi soft-deleted (tidak boleh terhitung)
+
     await insertTx(
       periodMap['2019-11'],
       'keluar',
@@ -97,7 +95,6 @@ describe('Urutan 2 (F8) — Laporan: rentang Bulan ini / 3 bulan / 6 bulan / Tah
       new Date().toISOString()
     );
 
-    // Pembanding Oktober 2019 (keluar 2.000.000) & Juni 2019 (untuk 6m)
     await insertTx(periodMap['2019-10'], 'keluar', 2000000, makananCatId, '2019-10-10', 'Okt F8');
     await insertTx(periodMap['2019-6'], 'masuk', 1000000, null, '2019-06-05', 'Jun F8');
   });

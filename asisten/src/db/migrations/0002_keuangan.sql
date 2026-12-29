@@ -1,7 +1,3 @@
--- 0002_keuangan.sql : Keuangan Inti (Fase 2)
--- Sesuai prd.md §9.3 sampai §9.5 dan 02-fase2-keuangan-inti.md
-
--- ---------- Keuangan: periode & kantong ----------
 CREATE TABLE IF NOT EXISTS periods (
   id            SERIAL PRIMARY KEY,
   year          SMALLINT NOT NULL,
@@ -33,7 +29,6 @@ CREATE TABLE IF NOT EXISTS period_pockets (
   PRIMARY KEY (period_id, pocket_id)
 );
 
--- ---------- Kategori ----------
 CREATE TABLE IF NOT EXISTS categories (
   id                 SERIAL PRIMARY KEY,
   name               TEXT NOT NULL UNIQUE,
@@ -53,7 +48,6 @@ CREATE TABLE IF NOT EXISTS category_rules (
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- ---------- Struk (diperlukan untuk relasi foreign key) ----------
 CREATE TABLE IF NOT EXISTS receipts (
   id            SERIAL PRIMARY KEY,
   file_path     TEXT NOT NULL,
@@ -67,7 +61,6 @@ CREATE TABLE IF NOT EXISTS receipts (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- ---------- Target tabungan (diperlukan untuk relasi foreign key) ----------
 CREATE TABLE IF NOT EXISTS savings_goals (
   id             SERIAL PRIMARY KEY,
   name           TEXT NOT NULL,
@@ -78,7 +71,6 @@ CREATE TABLE IF NOT EXISTS savings_goals (
   created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- ---------- Transaksi ----------
 CREATE TABLE IF NOT EXISTS transactions (
   id                 BIGSERIAL PRIMARY KEY,
   period_id          INT NOT NULL REFERENCES periods(id),
@@ -107,7 +99,6 @@ CREATE INDEX IF NOT EXISTS idx_tx_category      ON transactions (category_id)   
 CREATE INDEX IF NOT EXISTS idx_tx_bot_reply     ON transactions (bot_reply_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_tx_wa_msg  ON transactions (wa_message_id, amount, COALESCE(note,'')) WHERE wa_message_id IS NOT NULL;
 
--- ---------- Transfer Antar Kantong ----------
 CREATE TABLE IF NOT EXISTS pocket_transfers (
   id              BIGSERIAL PRIMARY KEY,
   period_id       INT NOT NULL REFERENCES periods(id),
@@ -123,7 +114,6 @@ CREATE TABLE IF NOT EXISTS pocket_transfers (
 
 CREATE INDEX IF NOT EXISTS idx_tr_period ON pocket_transfers (period_id) WHERE deleted_at IS NULL;
 
--- ---------- Pending Actions ----------
 CREATE TABLE IF NOT EXISTS pending_actions (
   id             BIGSERIAL PRIMARY KEY,
   type           TEXT NOT NULL,                      -- 'struk' | 'transaksi_besar' | 'uang_bulanan' | 'hapus_kantong' | 'pilih_kategori' | ...
@@ -137,7 +127,6 @@ CREATE TABLE IF NOT EXISTS pending_actions (
 
 CREATE INDEX IF NOT EXISTS idx_pending_waiting ON pending_actions (expires_at) WHERE status = 'waiting';
 
--- ---------- Action Log (Undo / Audit) ----------
 CREATE TABLE IF NOT EXISTS action_log (
   id            BIGSERIAL PRIMARY KEY,
   entity        TEXT NOT NULL,                       -- 'transaction' | 'transfer' | 'event' | 'note' | 'debt' | 'pocket' | ...
@@ -153,7 +142,6 @@ CREATE TABLE IF NOT EXISTS action_log (
 CREATE INDEX IF NOT EXISTS idx_actionlog_recent ON action_log (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_actionlog_reply  ON action_log (bot_reply_id);
 
--- ---------- Seed Awal ----------
 INSERT INTO pockets (name, sort_order, rollover_mode) VALUES
   ('Kebutuhan', 1, 'carry'),
   ('Tabungan',  2, 'carry'),
@@ -194,7 +182,6 @@ INSERT INTO settings (key, value) VALUES
   ('undo_window_hours', '24')
 ON CONFLICT (key) DO NOTHING;
 
--- ---------- Views Saldo (Sumber Kebenaran Angka) ----------
 CREATE OR REPLACE VIEW v_pocket_balance AS
 SELECT
   pp.period_id,
@@ -244,4 +231,3 @@ SELECT
               WHERE x.period_id = pr.id AND x.to_pocket_id IS NULL AND x.deleted_at IS NULL), 0)
   AS main_balance
 FROM periods pr;
-

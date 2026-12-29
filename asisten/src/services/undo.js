@@ -1,8 +1,3 @@
-/**
- * Service Undo Generik, Ralat & Audit Log (Fase 2 + F2).
- * Sesuai prd.md §8.8, §10 dan fitur.md §4.7.
- */
-
 import { pool } from '../db/pool.js';
 import { updateTransaction } from './transactions.js';
 import { recomputePeriod } from './rollover.js';
@@ -19,10 +14,6 @@ function createServiceError(code, statusCode, message) {
   return err;
 }
 
-/**
- * Peta konstanta entitas yang didukung untuk undo generik (F2).
- * Nama tabel dan daftar kolom allowlist tidak pernah diambil dari input pengguna.
- */
 const ENTITY_CONFIG = {
   transaction: {
     table: 'transactions',
@@ -86,9 +77,6 @@ async function recalculateMonthlyAllocationsLocal(periodId, client) {
   }
 }
 
-/**
- * Mengambil daftar action_log dengan paginasi keyset dan flag can_undo / undo_label (F2).
- */
 export async function listActionLogs({ limit = 50, cursor = null, entity = null } = {}, client = pool) {
   const numLimit = Math.max(1, Math.min(Number(limit) || 50, 100));
   const conditions = [];
@@ -144,9 +132,6 @@ export async function listActionLogs({ limit = 50, cursor = null, entity = null 
   return { rows, nextCursor, limit: numLimit };
 }
 
-/**
- * Mencari aksi terakhir yang masih bisa dibatalkan (undoable) dalam jendela waktu tertentu (default 24 jam).
- */
 export async function getLastUndoableAction(opts = {}, client = pool) {
   const { windowHours = 24, botReplyId = null } = opts;
 
@@ -182,15 +167,6 @@ export async function getLastUndoableAction(opts = {}, client = pool) {
   return res.rows[0] || null;
 }
 
-/**
- * Membatalkan atau memulihkan entri log aksi secara generik & atomik dalam 1 transaksi DB (F2).
- * Dipakai bersama oleh Dashboard (`POST /api/action-log/:id/undo`) dan WhatsApp (`batal`).
- *
- * @param {number|bigint} logId
- * @param {object} [opts]
- * @param {import('pg').PoolClient} [opts.client]
- * @returns {Promise<{ undone_id: number, new_log_id: number, entity: string, entity_id: number, effect: string, undoneAction: string, detail: object }>}
- */
 export async function undoLogEntry(logId, opts = {}) {
   const externalClient = opts.client;
   const manageTx = !externalClient || externalClient === pool;
@@ -214,7 +190,6 @@ export async function undoLogEntry(logId, opts = {}) {
       );
     }
 
-    // Pastikan ini adalah aksi terakhir untuk pasangan (entity, entity_id) [P2]
     const newerRes = await client.query(
       `SELECT id FROM action_log
        WHERE entity = $1 AND entity_id = $2 AND id > $3
@@ -250,7 +225,6 @@ export async function undoLogEntry(logId, opts = {}) {
     const entityId = logRow.entity_id;
     const tableName = entityConfig.table;
 
-    // Ambil snapshot sebelum diubah untuk dicatat di baris log baru
     const curEntityRes = await client.query(`SELECT * FROM ${tableName} WHERE id = $1 FOR UPDATE`, [
       entityId,
     ]);
@@ -312,7 +286,6 @@ export async function undoLogEntry(logId, opts = {}) {
         );
       }
 
-      // Saring hanya kolom yang terdaftar di allowlist konstanta (anti-injeksi kunci JSON)
       const setClauses = [];
       const values = [];
       for (const col of entityConfig.allowlist) {
@@ -354,12 +327,10 @@ export async function undoLogEntry(logId, opts = {}) {
       }
     }
 
-    // Jika transaksi uang bulanan, hitung ulang alokasi periode tersebut
     if (logRow.entity === 'transaction' && detail?.is_monthly_income && detail?.period_id) {
       await recalculateMonthlyAllocationsLocal(detail.period_id, client);
     }
 
-    // Jika entitas milik periode tertutup, jalankan hitung ulang berantai di transaksi yang sama [P2]
     if (entityConfig.hasPeriod && detail?.period_id) {
       const pRes = await client.query('SELECT status FROM periods WHERE id = $1', [
         detail.period_id,
@@ -377,7 +348,6 @@ export async function undoLogEntry(logId, opts = {}) {
       }
     }
 
-    // Tandai baris asal sudah dibatalkan & catat baris baru dengan undo_of
     await client.query('UPDATE action_log SET undone = TRUE WHERE id = $1', [logRow.id]);
 
     const newLogRes = await client.query(
@@ -422,16 +392,10 @@ export async function undoLogEntry(logId, opts = {}) {
   }
 }
 
-/**
- * Alias kompatibilitas lama (Fase 2) yang mendelegasikan langsung ke undoLogEntry.
- */
 export async function undoAction(actionLogId, opts = {}) {
   return undoLogEntry(actionLogId, opts);
 }
 
-/**
- * Mengambil transaksi aktif terakhir dalam 24 jam terakhir.
- */
 export async function getLastTransaction(client = pool) {
   const res = await client.query(
     `SELECT t.*, p.name AS pocket_name, c.name AS category_name
@@ -450,9 +414,6 @@ export async function getLastTransaction(client = pool) {
   };
 }
 
-/**
- * Melakukan ralat / koreksi pada transaksi terakhir.
- */
 export async function reviseLastTransaction(patch, opts = {}, client = pool) {
   const lastTx = await getLastTransaction(client);
   if (!lastTx) {

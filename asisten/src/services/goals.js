@@ -1,27 +1,8 @@
-/**
- * Service Target Tabungan (Savings Goals - Checkpoint 6D).
- * Sesuai prd.md §8.13 dan 06-fase6-fitur-lanjutan.md §6D.
- *
- * Skema DB (savings_goals, dari 0002_keuangan.sql):
- *   id, name, target_amount (bigint), deadline (date), status ('active'|'done'|'cancelled'),
- *   deleted_at, created_at.
- * Kontribusi disimpan sebagai transaksi 'keluar' dengan goal_id.
- */
-
 import { pool } from '../db/pool.js';
 import { addTransaction } from './transactions.js';
 import { ensureCurrentPeriod } from './periods.js';
 import { logger } from '../utils/logger.js';
 
-/**
- * Membuat target tabungan baru.
- * @param {object} params
- * @param {string} params.name
- * @param {number|bigint} params.targetAmount
- * @param {string} [params.deadline] Format 'YYYY-MM-DD'
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function addGoal(params, client = pool) {
   const { name, targetAmount, deadline = null } = params;
   if (!name || !name.trim()) throw new Error('Nama target tabungan wajib diisi.');
@@ -38,18 +19,6 @@ export async function addGoal(params, client = pool) {
   return res.rows[0];
 }
 
-/**
- * Kontribusi ke target tabungan (membuat transaksi keluar dengan goal_id).
- * @param {object} params
- * @param {number} params.goalId
- * @param {number|bigint} params.amount
- * @param {number} [params.pocketId]
- * @param {number} [params.categoryId]
- * @param {string} [params.note]
- * @param {string} [params.botReplyId]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function contributeGoal(params, client = pool) {
   const {
     goalId,
@@ -83,7 +52,6 @@ export async function contributeGoal(params, client = pool) {
     client
   );
 
-  // Cek apakah progress sudah mencapai target
   const progress = await getGoalProgress(goalId, client);
   if (progress.progressAmount >= BigInt(goal.target_amount)) {
     await client.query(
@@ -96,12 +64,6 @@ export async function contributeGoal(params, client = pool) {
   return { tx, goal, progress };
 }
 
-/**
- * Menghitung progress (total kontribusi) untuk sebuah goal.
- * @param {number} goalId
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<{ progressAmount: bigint, progressPercent: number }>}
- */
 export async function getGoalProgress(goalId, client = pool) {
   const res = await client.query(
     `SELECT
@@ -124,12 +86,6 @@ export async function getGoalProgress(goalId, client = pool) {
   return { progressAmount, progressPercent };
 }
 
-/**
- * Mendapatkan satu goal berdasarkan ID.
- * @param {number} id
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object|null>}
- */
 export async function getGoalById(id, client = pool) {
   const res = await client.query(
     `SELECT * FROM savings_goals WHERE id = $1 AND deleted_at IS NULL`,
@@ -138,12 +94,6 @@ export async function getGoalById(id, client = pool) {
   return res.rows[0] || null;
 }
 
-/**
- * Mendapatkan satu goal berdasarkan nama (case-insensitive).
- * @param {string} name
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object|null>}
- */
 export async function getGoalByName(name, client = pool) {
   const res = await client.query(
     `SELECT * FROM savings_goals WHERE LOWER(name) = LOWER($1) AND deleted_at IS NULL LIMIT 1`,
@@ -152,13 +102,6 @@ export async function getGoalByName(name, client = pool) {
   return res.rows[0] || null;
 }
 
-/**
- * Daftar semua goals dengan progress terhitung.
- * @param {object} [filter]
- * @param {string} [filter.status] 'active'|'done'|'cancelled'|'all'
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object[]>}
- */
 export async function listGoals(filter = {}, client = pool) {
   const { status = 'active' } = filter;
 
@@ -196,13 +139,6 @@ export async function listGoals(filter = {}, client = pool) {
   });
 }
 
-/**
- * Memperbarui data goal (name, target_amount, deadline, status).
- * @param {number} id
- * @param {object} updates
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function updateGoal(id, updates, client = pool) {
   const allowed = ['name', 'target_amount', 'deadline', 'status'];
   const setClauses = [];
@@ -226,12 +162,6 @@ export async function updateGoal(id, updates, client = pool) {
   return res.rows[0];
 }
 
-/**
- * Soft-delete goal.
- * @param {number} id
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function deleteGoal(id, client = pool) {
   const res = await client.query(
     `UPDATE savings_goals SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING *`,
@@ -242,12 +172,6 @@ export async function deleteGoal(id, client = pool) {
   return res.rows[0];
 }
 
-/**
- * Mengambil daftar riwayat setoran target tabungan beserta ringkasan bulan berjalan.
- * @param {{ limit?: number }} [options]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<{ contributions: Array<object>, monthlyTotal: number, monthlyCount: number }>}
- */
 export async function listGoalContributions({ limit = 50 } = {}, client = pool) {
   const numLimit = Math.max(1, Math.min(Number(limit) || 50, 100));
   const curPeriod = await ensureCurrentPeriod(client);

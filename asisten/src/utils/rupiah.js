@@ -1,13 +1,3 @@
-/**
- * Utilitas Parser dan Formatter Rupiah.
- * Sesuai 00-konteks-aplikasi.md dan 02-fase2-keuangan-inti.md.
- */
-
-/**
- * Format nominal angka/bigint ke format Rupiah Indonesia: "Rp 25.000"
- * @param {number|bigint|string} amount
- * @returns {string}
- */
 export function formatRupiah(amount) {
   if (amount === null || amount === undefined || amount === '') {
     return 'Rp 0';
@@ -24,12 +14,6 @@ export function formatRupiah(amount) {
   }
 }
 
-/**
- * Parsing teks satu nominal menjadi integer Rupiah.
- * Menangani: 25rb, 25k, 2,5 juta, 1,2jt, 1.200.000, 500 perak, 15000, Rp 25.000
- * @param {string|number} input
- * @returns {number|null} Nilai integer rupiah atau null bila tidak valid.
- */
 export function parseRupiah(input) {
   if (typeof input === 'number') {
     return Number.isFinite(input) ? Math.round(input) : null;
@@ -39,13 +23,10 @@ export function parseRupiah(input) {
   let text = input.trim().toLowerCase();
   if (!text) return null;
 
-  // Persentase bukan nominal rupiah
   if (/%|persen\b/.test(text)) return null;
 
-  // Hapus awalan Rp atau Rp.
   text = text.replace(/^rp\.?\s*/i, '');
 
-  // Cek satuan / suffix di akhir atau setelah angka
   const suffixRegex = /(miliar|milyar|juta|jt|ribu|rb|k|perak|rupiah)\b/i;
   const matchSuffix = text.match(suffixRegex);
 
@@ -61,9 +42,8 @@ export function parseRupiah(input) {
     else if (s === 'perak' || s === 'rupiah') multiplier = 1;
   }
 
-  // Jika ada pengali (juta, rb, k, dll), desimal bisa koma atau titik (contoh: 2,5 jt atau 2.5 jt)
   if (multiplier > 1) {
-    // Format pemisah ribuan sebelum suffix: contoh 1.500 rb
+
     if (/^\d{1,3}(\.\d{3})+$/.test(numStr)) {
       numStr = numStr.replace(/\./g, '');
     } else {
@@ -74,8 +54,6 @@ export function parseRupiah(input) {
     return Math.round(val * multiplier);
   }
 
-  // Tanpa pengali (atau perak/rupiah)
-  // Menangani format ribuan bertitik: "1.200.000" atau "25.000"
   if (/^\d{1,3}(\.\d{3})+(\,\d+)?$/.test(numStr)) {
     numStr = numStr.split(',')[0].replace(/\./g, '');
   } else if (/^\d+([.,]\d+)?$/.test(numStr)) {
@@ -88,24 +66,18 @@ export function parseRupiah(input) {
   return Number.isNaN(val) ? null : val;
 }
 
-/**
- * Ekstrak semua nilai nominal rupiah yang ada di dalam sebuah kalimat.
- * Berguna untuk cross-check nominal AI dengan regex parser backend.
- * @param {string} text
- * @returns {number[]} Daftar nominal rupiah yang ditemukan.
- */
 export function extractRupiah(text) {
   if (!text || typeof text !== 'string') return [];
 
   const results = [];
-  // Regex untuk menangkap angka dengan satuan (rb, k, jt, perak) atau format ribuan bertitik
+
   const regex = /(?:rp\.?\s*)?(\d+(?:[.,]\d+)?\s*(?:miliar|milyar|juta|jt|ribu|rb|k|perak|rupiah)\b|\d{1,3}(?:\.\d{3})+(?!\s*(?:%|persen))|(?:rp\.?\s*)\d+(?!\s*(?:%|persen)))/gi;
 
   let match;
   while ((match = regex.exec(text)) !== null) {
     const raw = match[0];
     const tail = text.slice(regex.lastIndex, regex.lastIndex + 10);
-    // Abaikan jika diikuti oleh % atau persen
+
     if (/^\s*(%|persen\b)/i.test(tail)) continue;
 
     const val = parseRupiah(raw);
@@ -114,7 +86,6 @@ export function extractRupiah(text) {
     }
   }
 
-  // Fallback: bila belum ada yang cocok, periksa angka polos (misal "beli buku 15000")
   if (results.length === 0) {
     const plainRegex = /(?:^|\s)(\d{3,9})(?!\s*(?:%|persen|\d|[a-zA-Z]))/g;
     let pMatch;

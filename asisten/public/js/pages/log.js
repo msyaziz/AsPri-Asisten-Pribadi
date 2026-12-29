@@ -1,10 +1,3 @@
-/**
- * Halaman Log Aksi (#/log) — mengikuti 12-log-aksi.desktop.svg, design-system.md, dan rules.md.
- * Mendukung tab 'Aksi' (F2: cursor pagination + Batalkan/Pulihkan) dan tab 'Pemakaian AI' (F11: ?tab=ai).
- * Tidak menggunakan AutoAnimate (rules.md §3.3).
- * Seluruh teks dinamis dimasukkan lewat textContent (anti-XSS).
- */
-
 import { api } from '../api.js';
 import { bus, showToast } from '../state.js';
 import { el, icon } from '../utils/dom.js';
@@ -185,9 +178,9 @@ function buildSkeletonView() {
 }
 
 export async function mount(container) {
-  let activeTab = parseInitialTab(); // 'actions' | 'ai'
+  let activeTab = parseInitialTab();
   let entityFilter = '';
-  let cursorStack = [null]; // stack of cursors for Prev/Next
+  let cursorStack = [null];
   let nextCursor = null;
   let logs = [];
   let aiDays = 7;

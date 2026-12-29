@@ -1,21 +1,8 @@
-/**
- * Job helper: membuat entri reminders untuk sebuah event.
- * Dipanggil dari services/events.js (createReminders).
- * File ini diekspor juga untuk penggunaan langsung di scheduler.
- * Fase 4 – prd.md §8.11, §15
- */
-
 import { pool } from '../db/pool.js';
 import { sendText } from '../bot/sender.js';
 import { logger } from '../utils/logger.js';
 import { formatWib } from '../utils/time.js';
 
-/**
- * Tambah entri reminders untuk event tertentu.
- * @param {number} eventId
- * @param {Date|string} startsAt
- * @param {number[]} offsetsMinutes - menit sebelum event
- */
 export async function addRemindersForEvent(eventId, startsAt, offsetsMinutes) {
   const start = new Date(typeof startsAt === 'string' ? startsAt : startsAt.toISOString());
   for (const offsetMin of offsetsMinutes) {
@@ -30,11 +17,6 @@ export async function addRemindersForEvent(eventId, startsAt, offsetsMinutes) {
   }
 }
 
-/**
- * Jalankan proses pengiriman reminders yang sudah jatuh tempo.
- * Dipanggil oleh cron setiap menit.
- * @param {string} targetJid - WhatsApp JID tujuan notifikasi
- */
 export async function runReminderJob(targetJid) {
   const due = await pool.query(
     `SELECT r.id, r.event_id, r.offset_minutes, r.remind_at,
@@ -74,4 +56,3 @@ export async function runReminderJob(targetJid) {
 }
 
 export default { addRemindersForEvent, runReminderJob };
-

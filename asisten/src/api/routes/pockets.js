@@ -10,7 +10,6 @@ import { ensureCurrentPeriod, ensurePeriod } from '../../services/periods.js';
 
 const router = Router();
 
-// GET /api/pockets
 router.get('/', async (req, res) => {
   try {
     let period;
@@ -38,7 +37,6 @@ const createPocketSchema = z.object({
   isSavingsGoal: z.boolean().optional().default(false),
 });
 
-// POST /api/pockets
 router.post('/', async (req, res) => {
   const parsed = createPocketSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -70,7 +68,6 @@ const updatePocketSchema = z.object({
   rolloverMode: z.enum(['carry', 'return']).optional(),
 });
 
-// PATCH /api/pockets/:id
 router.patch('/:id', async (req, res) => {
   const pocketId = parseInt(req.params.id, 10);
   if (isNaN(pocketId)) {
@@ -103,4 +100,3 @@ router.patch('/:id', async (req, res) => {
 });
 
 export default router;
-

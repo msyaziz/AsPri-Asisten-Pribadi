@@ -1,17 +1,3 @@
-/**
- * Test Checkpoint 6F — Pencarian (Full-Text) & Halaman Dashboard (Hutang, Tagihan, Target).
- * Sesuai 06-fase6-fitur-lanjutan.md §6F.
- *
- * Cakupan:
- *   1. Auth Guard: GET /api/search menolak tanpa token (401)
- *   2. Full-Text Search Notes: pencarian catatan via /api/search & /api/notes?q=
- *   3. Full-Text Search Events: pencarian agenda/tugas via /api/search & /api/events?q=
- *   4. Unified Search: /api/search menggabungkan catatan dan agenda secara rapi
- *   5. Frontend Dashboard Pages: /js/pages/hutang.js, tagihan.js, target.js disajikan statis (200)
- *   6. Frontend Sidebar: index.html memuat rute navigasi #/hutang, #/tagihan, #/target
- *   7. Integritas Formula: transaksi goal/hutang/tagihan tidak merusak formula v_main_balance & v_pocket_balance
- */
-
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { pool } from '../src/db/pool.js';
 import { createServer } from '../src/api/server.js';
@@ -33,7 +19,6 @@ describe('Checkpoint 6F — Pencarian & Peningkatan Dashboard', () => {
     const period = await ensureCurrentPeriod();
     await createAdmin(testEmail, testPassword);
 
-    // Siapkan data catatan dan agenda untuk pencarian
     testNoteId = await addNote({
       content: 'Kucing belang tiga suka makan ikan kembung bakar',
       tags: ['kucing', 'hewan'],
@@ -71,17 +56,11 @@ describe('Checkpoint 6F — Pencarian & Peningkatan Dashboard', () => {
     if (testEventId) await pool.query('DELETE FROM events WHERE id = $1', [testEventId]);
   });
 
-  // ─────────────────────────────────────────────
-  // 1. Keamanan: 401 tanpa autentikasi
-  // ─────────────────────────────────────────────
   it('1. GET /api/search menolak akses tanpa token (401)', async () => {
     const res = await fetch(`${baseUrl}/api/search?q=kucing`);
     expect(res.status).toBe(401);
   });
 
-  // ─────────────────────────────────────────────
-  // 2. Full-Text Search: Notes
-  // ─────────────────────────────────────────────
   it('2. Pencarian catatan menemukan konten berdasarkan kata kunci FTS', async () => {
     const res = await fetch(`${baseUrl}/api/notes?q=kembung`, {
       headers: { Cookie: authCookie },
@@ -93,9 +72,6 @@ describe('Checkpoint 6F — Pencarian & Peningkatan Dashboard', () => {
     expect(body.data.some((n) => Number(n.id) === Number(testNoteId))).toBe(true);
   });
 
-  // ─────────────────────────────────────────────
-  // 3. Full-Text Search: Events / Agenda
-  // ─────────────────────────────────────────────
   it('3. Pencarian agenda/tugas menemukan judul berdasarkan kata kunci', async () => {
     const res = await fetch(`${baseUrl}/api/events?q=lonceng`, {
       headers: { Cookie: authCookie },
@@ -107,9 +83,6 @@ describe('Checkpoint 6F — Pencarian & Peningkatan Dashboard', () => {
     expect(body.data.some((e) => Number(e.id) === Number(testEventId))).toBe(true);
   });
 
-  // ─────────────────────────────────────────────
-  // 4. Unified Search: /api/search
-  // ─────────────────────────────────────────────
   it('4. GET /api/search?q=kucing mengembalikan catatan dan agenda sekaligus', async () => {
     const res = await fetch(`${baseUrl}/api/search?q=kucing`, {
       headers: { Cookie: authCookie },
@@ -125,9 +98,6 @@ describe('Checkpoint 6F — Pencarian & Peningkatan Dashboard', () => {
     expect(body.data.events.some((e) => Number(e.id) === Number(testEventId))).toBe(true);
   });
 
-  // ─────────────────────────────────────────────
-  // 5. Berkas Halaman Dashboard Baru (Statis)
-  // ─────────────────────────────────────────────
   it('5. Berkas modul SPA hutang.js, tagihan.js, target.js disajikan statis (200)', async () => {
     const pages = [
       '/js/pages/hutang.js',
@@ -144,9 +114,6 @@ describe('Checkpoint 6F — Pencarian & Peningkatan Dashboard', () => {
     }
   });
 
-  // ─────────────────────────────────────────────
-  // 6. Navigasi Sidebar di index.html
-  // ─────────────────────────────────────────────
   it('6. index.html memuat rute navigasi untuk #/hutang, #/tagihan, #/target', async () => {
     const res = await fetch(`${baseUrl}/`);
     expect(res.status).toBe(200);
@@ -157,9 +124,6 @@ describe('Checkpoint 6F — Pencarian & Peningkatan Dashboard', () => {
     expect(html).toContain('href="#/target"');
   });
 
-  // ─────────────────────────────────────────────
-  // 7. Integritas Formula Saldo
-  // ─────────────────────────────────────────────
   it('7. Integritas formula saldo tetap terjaga setelah fitur lanjutan aktif', async () => {
     const period = await ensureCurrentPeriod();
     const mainBal = await getMainBalance(period.id);

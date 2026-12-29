@@ -12,14 +12,12 @@ describe('Checkpoint B — Hook Cloudflare Access & Unit Test JWT Tiruan', () =>
   let mockJwksServer;
   let mockJwksUrl;
 
-  // Pasangan kunci RSA 1 (Kunci Valid)
   const { publicKey: pubKey1, privateKey: privKey1 } = crypto.generateKeyPairSync('rsa', {
     modulusLength: 2048,
     publicKeyEncoding: { type: 'spki', format: 'pem' },
     privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
   });
 
-  // Pasangan kunci RSA 2 (Kunci Asing / Penyerang)
   const { publicKey: pubKey2, privateKey: privKey2 } = crypto.generateKeyPairSync('rsa', {
     modulusLength: 2048,
     publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -30,14 +28,13 @@ describe('Checkpoint B — Hook Cloudflare Access & Unit Test JWT Tiruan', () =>
   const validKid = 'test-key-id-1';
 
   beforeAll(async () => {
-    // 1. Jalankan server aplikasi utama (default: CF_ACCESS_ENABLED=false)
+
     const app = createServer();
     mainServer = await new Promise((resolve) => {
       const s = app.listen(0, '127.0.0.1', () => resolve(s));
     });
     mainBaseUrl = `http://127.0.0.1:${mainServer.address().port}`;
 
-    // 2. Jalankan mock JWKS endpoint
     const jwksApp = express();
     jwksApp.get('/cdn-cgi/access/certs', (req, res) => {
       res.json({
@@ -127,7 +124,7 @@ describe('Checkpoint B — Hook Cloudflare Access & Unit Test JWT Tiruan', () =>
   });
 
   it('4. Token JWT tiruan kedaluwarsa ditolak dengan 403', async () => {
-    // Buat token yang sudah kedaluwarsa 10 detik lalu
+
     const expiredToken = jwt.sign(
       { email: 'user@example.com', aud: validAud, exp: Math.floor(Date.now() / 1000) - 10 },
       privKey1,
@@ -202,7 +199,7 @@ describe('Checkpoint B — Hook Cloudflare Access & Unit Test JWT Tiruan', () =>
   });
 
   it('6. Token JWT dengan signature salah (ditandatangani private key lain) ditolak dengan 403', async () => {
-    // Ditandatangani oleh privKey2, tetapi server memverifikasi dengan pubKey1
+
     const badSigToken = jwt.sign(
       { email: 'attacker@example.com', aud: validAud },
       privKey2,
@@ -239,4 +236,3 @@ describe('Checkpoint B — Hook Cloudflare Access & Unit Test JWT Tiruan', () =>
     }
   });
 });
-

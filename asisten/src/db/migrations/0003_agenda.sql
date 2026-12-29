@@ -1,7 +1,3 @@
--- 0003_agenda.sql : Agenda, Pengingat, Catatan (Fase 4)
--- Sesuai prd.md §8.11, §9.3 dan 04-fase4-agenda.md
-
--- ---------- Agenda (Events & Tasks) ----------
 CREATE TABLE IF NOT EXISTS events (
   id               BIGSERIAL PRIMARY KEY,
   kind             TEXT NOT NULL CHECK (kind IN ('event','task')),
@@ -22,7 +18,6 @@ CREATE INDEX IF NOT EXISTS idx_events_start ON events (starts_at) WHERE deleted_
 CREATE INDEX IF NOT EXISTS idx_events_status ON events (status) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_events_kind ON events (kind) WHERE deleted_at IS NULL;
 
--- ---------- Pengingat (Materialisasi dari Events) ----------
 CREATE TABLE IF NOT EXISTS reminders (
   id              BIGSERIAL PRIMARY KEY,
   event_id        BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
@@ -31,7 +26,6 @@ CREATE TABLE IF NOT EXISTS reminders (
   sent_at         TIMESTAMPTZ
 );
 
--- Drop unique lama jika ada dan tambahkan yang baru berdasarkan (event_id, offset_minutes)
 ALTER TABLE reminders DROP CONSTRAINT IF EXISTS reminders_event_id_remind_at_key;
 ALTER TABLE reminders ADD COLUMN IF NOT EXISTS offset_minutes INTEGER NOT NULL DEFAULT 0;
 DO $$
@@ -45,7 +39,6 @@ END $$;
 
 CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders (remind_at) WHERE sent_at IS NULL;
 
--- ---------- Catatan (Notes) ----------
 CREATE TABLE IF NOT EXISTS notes (
   id            BIGSERIAL PRIMARY KEY,
   content       TEXT NOT NULL,
@@ -58,4 +51,3 @@ CREATE TABLE IF NOT EXISTS notes (
 
 CREATE INDEX IF NOT EXISTS idx_notes_fts ON notes USING GIN (to_tsvector('simple', content)) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_notes_date ON notes (note_date) WHERE deleted_at IS NULL;
-

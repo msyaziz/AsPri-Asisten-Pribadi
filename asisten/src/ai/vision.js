@@ -1,8 +1,3 @@
-/**
- * Modul AI Vision untuk Pembacaan Foto Struk.
- * Sesuai prd.md §8.10 dan 06-fase6-fitur-lanjutan.md.
- */
-
 import { z } from 'zod';
 import env from '../config/env.js';
 import { chatCompletion, cleanAiOutput } from './groq.js';
@@ -50,15 +45,6 @@ ATURAN EKSTRAKSI:
 3. Jika tanggal tidak ada tahunnya (misal: "21 Nov"), gunakan tahun berjalan.
 4. Keluarkan HANYA string JSON valid tanpa pembuka \`\`\`json.`;
 
-/**
- * Membaca foto struk dari path berkas atau buffer dan mengekstrak datanya menggunakan AI Vision.
- *
- * @param {object} params
- * @param {string} [params.filePath] Path berkas gambar
- * @param {Buffer} [params.buffer] Buffer gambar (alternatif filePath)
- * @param {string} [params.caption] Keterangan/caption pesan dari pengguna
- * @returns {Promise<z.infer<typeof receiptVisionSchema> & { rawJson: object }>}
- */
 export async function extractReceiptFromImage(params) {
   let imageBuffer = params.buffer;
   if (!imageBuffer && params.filePath) {
@@ -115,7 +101,7 @@ export async function extractReceiptFromImage(params) {
 
   let parsedJson;
   try {
-    // Bersihkan kemungkinan backtick markdown ```json ... ```
+
     const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       throw new Error('Respons vision tidak mengandung objek JSON.');
@@ -126,7 +112,6 @@ export async function extractReceiptFromImage(params) {
     throw new Error('Gagal mengekstrak data dari struk. Pastikan foto struk terlihat jelas dan terang.');
   }
 
-  // Validasi dengan Zod
   const validated = receiptVisionSchema.parse(parsedJson);
 
   return {

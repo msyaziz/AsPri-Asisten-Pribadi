@@ -1,11 +1,3 @@
-/**
- * Test Checkpoint E — Peringatan Kantong Menipis.
- * Memverifikasi:
- * 1. Transaksi yang menguras kantong hingga < 20% alokasi → memiliki lowBalanceAlert.
- * 2. Transaksi berikutnya di kantong yang sama → TIDAK ada peringatan kedua (idempoten).
- * 3. Transaksi yang tidak menguras kantong → tidak ada peringatan.
- */
-
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { pool } from '../src/db/pool.js';
 import { addTransaction, checkLowBalanceAlert } from '../src/services/transactions.js';
@@ -15,8 +7,8 @@ import { setAllocations } from '../src/services/pockets.js';
 const TEST_PERIOD_YEAR = 2098;
 const TEST_PERIOD_MONTH = 11;
 let testPeriodId;
-const POCKET_KEBUTUHAN_ID = 1; // id=1 'Kebutuhan'
-const CATEGORY_MAKANAN_ID = 1; // id=1 'Makanan', default_pocket_id=1
+const POCKET_KEBUTUHAN_ID = 1;
+const CATEGORY_MAKANAN_ID = 1;
 
 async function cleanupTestData() {
   await pool.query(
@@ -36,7 +28,6 @@ async function cleanupTestData() {
 beforeAll(async () => {
   await cleanupTestData();
 
-  // Buat periode test unik
   const pRes = await pool.query(
     `INSERT INTO periods (year, month, status)
      VALUES ($1, $2, 'open')
@@ -45,7 +36,6 @@ beforeAll(async () => {
   );
   testPeriodId = pRes.rows[0].id;
 
-  // Alokasi kantong Kebutuhan: 100.000 (agar threshold < 20% = 20.000)
   await pool.query(
     `INSERT INTO period_pockets (period_id, pocket_id, alloc_percent, alloc_amount, low_alert_sent)
      VALUES ($1, $2, 50, 100000, FALSE)`,
@@ -60,7 +50,7 @@ afterAll(async () => {
 
 describe('Checkpoint E — Peringatan Kantong Menipis', () => {
   it('tidak memperingatkan ketika saldo masih > 20% alokasi', async () => {
-    // Transaksi 30.000 → sisa 70.000 (70%) — masih jauh di atas 20%
+
     const tx = await addTransaction({
       periodId: testPeriodId,
       type: 'keluar',
@@ -74,8 +64,7 @@ describe('Checkpoint E — Peringatan Kantong Menipis', () => {
   });
 
   it('memperingatkan saat saldo kantong turun ke < 20% alokasi', async () => {
-    // Setelah transaksi sebelumnya (30.000), tambah 65.000 → total pengeluaran 95.000
-    // Sisa = 100.000 - 95.000 = 5.000 (5%) → di bawah 20%
+
     const tx = await addTransaction({
       periodId: testPeriodId,
       type: 'keluar',
@@ -92,7 +81,7 @@ describe('Checkpoint E — Peringatan Kantong Menipis', () => {
   });
 
   it('tidak mengirim peringatan kedua kali (idempoten)', async () => {
-    // Transaksi tambahan di kantong yang sama — low_alert_sent sudah TRUE
+
     const tx = await addTransaction({
       periodId: testPeriodId,
       type: 'keluar',
@@ -102,7 +91,6 @@ describe('Checkpoint E — Peringatan Kantong Menipis', () => {
       note: 'kopi test',
     });
 
-    // Tidak boleh ada peringatan lagi
     expect(tx.lowBalanceAlert).toBeNull();
   });
 
@@ -120,15 +108,14 @@ describe('Checkpoint E — Peringatan Kantong Menipis', () => {
   });
 
   it('checkLowBalanceAlert mengembalikan null jika sudah low_alert_sent = TRUE', async () => {
-    // Verifikasi langsung: setelah test sebelumnya, low_alert_sent harus TRUE
+
     const alert = await checkLowBalanceAlert(testPeriodId, POCKET_KEBUTUHAN_ID);
     expect(alert).toBeNull();
   });
 
   it('checkLowBalanceAlert mengembalikan peringatan untuk kantong baru yang menipis', async () => {
-    const POCKET_HIBURAN_ID = 3; // 'Hiburan'
+    const POCKET_HIBURAN_ID = 3;
 
-    // Setup alokasi kantong Hiburan: 50.000
     await pool.query(
       `INSERT INTO period_pockets (period_id, pocket_id, alloc_percent, alloc_amount, low_alert_sent)
        VALUES ($1, $2, 10, 50000, FALSE)
@@ -137,21 +124,18 @@ describe('Checkpoint E — Peringatan Kantong Menipis', () => {
       [testPeriodId, POCKET_HIBURAN_ID]
     );
 
-    // Belanja 48.000 → sisa 2.000 (4%) → menipis
     await addTransaction({
       periodId: testPeriodId,
       type: 'keluar',
       amount: 48_000,
-      categoryId: 5, // Hiburan category
+      categoryId: 5,
       pocketId: POCKET_HIBURAN_ID,
       note: 'nonton test',
     });
 
-    // Sekarang checkLowBalanceAlert harus sudah mengembalikan null (sudah ditandai saat addTransaction)
     const alertAfter = await checkLowBalanceAlert(testPeriodId, POCKET_HIBURAN_ID);
-    expect(alertAfter).toBeNull(); // sudah ditandai oleh addTransaction
+    expect(alertAfter).toBeNull();
 
-    // Verifikasi low_alert_sent sudah TRUE di DB
     const dbCheck = await pool.query(
       'SELECT low_alert_sent FROM period_pockets WHERE period_id = $1 AND pocket_id = $2',
       [testPeriodId, POCKET_HIBURAN_ID]

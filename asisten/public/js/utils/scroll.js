@@ -1,8 +1,3 @@
-/**
- * Satu instance global Lenis smooth scroll (rules.md §3.2).
- * Aman jika CDN gagal dimuat atau pengguna memilih prefers-reduced-motion.
- */
-
 let lenis = null;
 
 export function initScroll() {

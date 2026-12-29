@@ -24,19 +24,13 @@ let isStopping = false;
 let messageHandler = null;
 
 const status = {
-  state: 'disconnected', // 'disconnected' | 'connecting' | 'qr_ready' | 'connected' | 'logged_out'
+  state: 'disconnected',
   since: null,
   lastQrAt: null,
   rawQr: null,
   droppedCount: 0,
 };
 
-/**
- * Membuat SVG QR Code yang tajam tanpa dependensi eksternal.
- * @param {string} text
- * @param {number} [border=4]
- * @returns {string}
- */
 function generateQrSvg(text, border = 4) {
   const qr = new QRCode(-1, 1);
   qr.addData(text);
@@ -54,10 +48,6 @@ function generateQrSvg(text, border = 4) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#ffffff"/><path d="${paths}" fill="#000000"/></svg>`;
 }
 
-/**
- * Menyimpan QR Code dalam format SVG dan HTML agar mudah dibuka & discan di browser.
- * @param {string} qrString
- */
 async function saveQrArtifacts(qrString) {
   try {
     const svg = generateQrSvg(qrString);
@@ -100,9 +90,6 @@ async function saveQrArtifacts(qrString) {
   }
 }
 
-/**
- * Membersihkan berkas QR setelah berhasil terhubung.
- */
 async function cleanQrArtifacts() {
   const files = [
     path.resolve(env.DATA_DIR, 'qr.svg'),
@@ -117,42 +104,22 @@ async function cleanQrArtifacts() {
   }
 }
 
-/**
- * Mendaftarkan callback untuk menangani pesan masuk (messages.upsert).
- * @param {(upsert: any) => Promise<void>} handler
- */
 export function registerMessageHandler(handler) {
   messageHandler = handler;
 }
 
-/**
- * Mengambil status koneksi bot saat ini.
- * @returns {{ state: string, since: string|null, lastQrAt: string|null, droppedCount: number }}
- */
 export function getStatus() {
   return { ...status };
 }
 
-/**
- * Menambah hitungan pesan yang dibuang (dropped).
- */
 export function incrementDroppedCount() {
   status.droppedCount++;
 }
 
-/**
- * Mengambil instance socket Baileys yang sedang aktif.
- * @returns {any}
- */
 export function getSocket() {
   return sock;
 }
 
-/**
- * Mencatat event bot ke database (tabel bot_events).
- * @param {string} type
- * @param {string|null} [detail=null]
- */
 async function logBotEvent(type, detail = null) {
   try {
     await pool.query('INSERT INTO bot_events (type, detail) VALUES ($1, $2)', [type, detail]);
@@ -161,9 +128,6 @@ async function logBotEvent(type, detail = null) {
   }
 }
 
-/**
- * Memulai koneksi Baileys WhatsApp.
- */
 export async function startBot() {
   if (sock) {
     logger.warn('Socket sudah ada, batalkan inisialisasi ganda');
@@ -188,7 +152,6 @@ export async function startBot() {
     printQRInTerminal: false,
   });
 
-  // Jika BOT_PHONE_NUMBER diisi dan belum terdaftar, minta Pairing Code 8 digit (tanpa kamera)
   if (!state.creds.registered && env.BOT_PHONE_NUMBER) {
     const cleanPhone = env.BOT_PHONE_NUMBER.replace(/\D/g, '').replace(/^0/, '62');
     setTimeout(async () => {
@@ -264,7 +227,6 @@ export async function startBot() {
         return;
       }
 
-      // Reconnect exponential backoff: 2s, 4s, 8s, ... maks 60s
       reconnectAttempts++;
       const delay = Math.min(60000, 2000 * Math.pow(2, reconnectAttempts - 1));
       status.state = 'disconnected';
@@ -294,9 +256,6 @@ export async function startBot() {
   return sock;
 }
 
-/**
- * Menghentikan koneksi Baileys secara aman.
- */
 export async function stopBot() {
   isStopping = true;
   if (reconnectTimer) {
@@ -315,9 +274,6 @@ export async function stopBot() {
   logger.info('WhatsApp socket ditutup.');
 }
 
-/**
- * Memulai ulang koneksi Baileys.
- */
 export async function restartBot() {
   await stopBot();
   isStopping = false;

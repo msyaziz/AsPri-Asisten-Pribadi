@@ -11,7 +11,6 @@ import {
 
 const router = Router();
 
-// GET /api/notes
 router.get('/', async (req, res) => {
   try {
     const filter = {
@@ -37,7 +36,6 @@ const createNoteSchema = z.object({
   noteDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD').optional(),
 });
 
-// POST /api/notes
 router.post('/', async (req, res) => {
   const parsed = createNoteSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -62,7 +60,6 @@ router.post('/', async (req, res) => {
   }
 });
 
-// GET /api/notes/:id
 router.get('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {
@@ -95,7 +92,6 @@ const updateNoteSchema = z.object({
   noteDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD').optional(),
 });
 
-// PATCH /api/notes/:id
 router.patch('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {
@@ -127,7 +123,6 @@ router.patch('/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/notes/:id
 router.delete('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {
@@ -148,7 +143,6 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
-// POST /api/notes/:id/restore
 router.post('/:id/restore', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) {

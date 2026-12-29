@@ -1,7 +1,3 @@
-/**
- * Endpoint Kalender Gabungan (F7: mode Bulan, Minggu, Daftar).
- */
-
 import { Router } from 'express';
 import { z } from 'zod';
 import { DateTime } from 'luxon';
@@ -41,7 +37,6 @@ const calendarQuerySchema = z
     }
   });
 
-// GET /api/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD
 router.get('/', async (req, res) => {
   const parsed = calendarQuerySchema.safeParse(req.query);
   if (!parsed.success) {

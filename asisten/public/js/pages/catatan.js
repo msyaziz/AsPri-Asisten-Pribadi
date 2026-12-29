@@ -1,11 +1,3 @@
-/**
- * Halaman Catatan (#/catatan) — mengikuti 09-catatan.desktop.svg, design-system.md, dan rules.md.
- * - Pencarian debounced 250ms, filter chip tag H32 R8, grid 4 kolom 310x200 R20 (8 kartu/halaman).
- * - Memakai GET /api/notes?q=&tag=&limit=100 (tanpa mengubah bentuk respons backend).
- * - AutoAnimate dipasang lazy pada grid #kartu-catatan (rules.md §3.3).
- * - Tanpa innerHTML dengan data pengguna.
- */
-
 import { api } from '../api.js';
 import { showToast } from '../state.js';
 import { el, icon } from '../utils/dom.js';

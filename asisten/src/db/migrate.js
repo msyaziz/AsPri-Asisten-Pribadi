@@ -9,16 +9,12 @@ import { logger } from '../utils/logger.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.resolve(__dirname, 'migrations');
 
-/**
- * Menjalankan migrasi SQL yang belum pernah dieksekusi.
- * @returns {Promise<string[]>} Daftar file migrasi yang baru dijalankan.
- */
 export async function runMigrations() {
   const client = await pool.connect();
   const executedFiles = [];
 
   try {
-    // 1. Pastikan tabel schema_migrations tersedia
+
     await client.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         name TEXT PRIMARY KEY,
@@ -26,15 +22,12 @@ export async function runMigrations() {
       );
     `);
 
-    // 2. Ambil daftar migrasi yang sudah tercatat
     const { rows } = await client.query('SELECT name FROM schema_migrations');
     const executedSet = new Set(rows.map((r) => r.name));
 
-    // 3. Baca semua file migrasi .sql dan urutkan secara alfabet
     const entries = await fs.readdir(MIGRATIONS_DIR);
     const sqlFiles = entries.filter((file) => file.endsWith('.sql')).sort();
 
-    // 4. Jalankan setiap migrasi baru dalam satu transaksi
     for (const file of sqlFiles) {
       if (executedSet.has(file)) {
         continue;
@@ -64,7 +57,6 @@ export async function runMigrations() {
   }
 }
 
-// Jalankan langsung jika dipanggil via CLI (npm run migrate)
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 if (isMain) {
   runMigrations()

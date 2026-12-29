@@ -32,21 +32,18 @@ describe('Urutan 13 (F7) — Kalender: Mode Minggu dan Daftar (Virtual Recurrenc
     });
     authCookie = loginRes.headers.get('set-cookie');
 
-    // Event berulang "Olahraga F7" tiap Minggu mulai 1 Nov 2026 (Minggu 08:00 WIB)
     const eRecur = await pool.query(
       `INSERT INTO events (kind, title, starts_at, status, recurrence)
        VALUES ('event', 'Olahraga F7', '2026-11-01T08:00:00+07:00', 'open', 'weekly:SUN') RETURNING id`
     );
     createdEventIds.push(eRecur.rows[0].id);
 
-    // Kemunculan nyata di 22 Nov 2026 (untuk uji deduplikasi agar tidak ganda)
     const eRealDup = await pool.query(
       `INSERT INTO events (kind, title, starts_at, status, recurrence)
        VALUES ('event', 'Olahraga F7', '2026-11-22T08:00:00+07:00', 'open', NULL) RETURNING id`
     );
     createdEventIds.push(eRealDup.rows[0].id);
 
-    // Task dan soft-deleted event
     const tNov = await pool.query(
       `INSERT INTO events (kind, title, starts_at, status)
        VALUES ('task', 'Kirim laporan F7', '2026-11-15T17:00:00+07:00', 'open') RETURNING id`
@@ -59,7 +56,6 @@ describe('Urutan 13 (F7) — Kalender: Mode Minggu dan Daftar (Virtual Recurrenc
     );
     createdEventIds.push(eDel.rows[0].id);
 
-    // Notes November 2026
     const n1 = await pool.query(
       `INSERT INTO notes (content, note_date) VALUES ('Beli galon F7', '2026-11-12') RETURNING id`
     );
@@ -113,7 +109,6 @@ describe('Urutan 13 (F7) — Kalender: Mode Minggu dan Daftar (Virtual Recurrenc
     const items = body.data.items;
     expect(body.data.truncated).toBe(false);
 
-    // Olahraga F7 pada hari Minggu Nov 2026: 1, 8, 15, 22 (nyata), 29 -> tepat 5 item (tidak ganda pada tgl 22)
     const olahraga = items.filter((i) => i.title === 'Olahraga F7');
     expect(olahraga).toHaveLength(5);
     expect(olahraga.map((o) => o.starts_at.slice(0, 10))).toEqual([
@@ -126,19 +121,16 @@ describe('Urutan 13 (F7) — Kalender: Mode Minggu dan Daftar (Virtual Recurrenc
     expect(olahraga.find((o) => o.starts_at.startsWith('2026-11-08')).virtual).toBe(true);
     expect(olahraga.find((o) => o.starts_at.startsWith('2026-11-22')).virtual).toBe(false);
 
-    // Pastikan catatan & task hadir, item terhapus tidak muncul
     expect(items.some((i) => i.kind === 'task' && i.title === 'Kirim laporan F7')).toBe(true);
     expect(items.some((i) => i.kind === 'note' && i.title === 'Beli galon F7')).toBe(true);
     expect(items.some((i) => i.title.includes('Terhapus F7'))).toBe(false);
 
-    // Cek urutan waktu menaik
     for (let i = 1; i < items.length; i++) {
       const prevT = new Date(items[i - 1].starts_at || `${items[i - 1].date}T00:00:00+07:00`).getTime();
       const curT = new Date(items[i].starts_at || `${items[i].date}T00:00:00+07:00`).getTime();
       expect(curT).toBeGreaterThanOrEqual(prevT);
     }
 
-    // Tidak ada baris baru di events setelah pemanggilan endpoint
     const cntAfter = (await pool.query('SELECT COUNT(*)::int AS cnt FROM events')).rows[0].cnt;
     expect(cntAfter).toBe(cntBefore);
   });
@@ -155,7 +147,6 @@ describe('Urutan 13 (F7) — Kalender: Mode Minggu dan Daftar (Virtual Recurrenc
       },
     ];
 
-    // Tahun kabisat 2024: Feb = 29, Apr = 30
     const leap = expandVirtualRecurrences(baseEvent, '2024-02-01', '2024-04-30');
     expect(leap.map((o) => o.starts_at.slice(0, 10))).toEqual([
       '2024-02-29',
@@ -163,7 +154,6 @@ describe('Urutan 13 (F7) — Kalender: Mode Minggu dan Daftar (Virtual Recurrenc
       '2024-04-30',
     ]);
 
-    // Tahun non-kabisat 2026: Feb = 28
     const nonLeap = expandVirtualRecurrences(baseEvent, '2026-02-01', '2026-03-31');
     expect(nonLeap.map((o) => o.starts_at.slice(0, 10))).toEqual(['2026-02-28', '2026-03-31']);
   });

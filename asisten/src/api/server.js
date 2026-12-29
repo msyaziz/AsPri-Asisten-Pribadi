@@ -42,10 +42,8 @@ const publicDir = path.resolve(__dirname, '../../public');
 export function createServer() {
   const app = express();
 
-  // Reverse proxy support
   app.set('trust proxy', 1);
 
-  // Security headers & CSP (izinkan CDN Tailwind, Chart.js, Lenis, dan Google Fonts)
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -71,13 +69,10 @@ export function createServer() {
     })
   );
 
-  // Body parser dengan batas 100kb
   app.use(express.json({ limit: '100kb' }));
 
-  // Cookie parser
   app.use(cookieParser());
 
-  // Sajikan berkas statis dari public/ dengan ETag & Cache-Control ringan
   app.use(
     express.static(publicDir, {
       etag: true,
@@ -85,7 +80,6 @@ export function createServer() {
     })
   );
 
-  // Global rate limit: 120 per menit per IP untuk rute API
   const apiLimiter = rateLimit({
     windowMs: 60 * 1000,
     max: 120,
@@ -101,18 +95,14 @@ export function createServer() {
   });
   app.use('/api', apiLimiter);
 
-  // Proteksi CSRF (verifikasi Origin untuk metode ubah-data)
   app.use('/api', verifyOrigin);
 
-  // Public API routes
   app.use('/api/health', healthRouter);
 
-  // Hook Cloudflare Access (non-aktif secara default bila CF_ACCESS_ENABLED=false)
   app.use('/api', createCloudflareAccessMiddleware());
 
   app.use('/api/auth', authRouter);
 
-  // Protected API routes
   app.use('/api/bot', requireAuth, botRouter);
   app.use('/api/summary', requireAuth, summaryRouter);
   app.use('/api/periods', requireAuth, periodsRouter);
@@ -137,7 +127,6 @@ export function createServer() {
   app.use('/api/notifications', requireAuth, notificationsRouter);
   app.use('/api/calendar', requireAuth, calendarRouter);
 
-  // 404 handler API
   app.use('/api', (req, res) => {
     res.status(404).json({
       ok: false,
@@ -151,12 +140,6 @@ export function createServer() {
   return app;
 }
 
-/**
- * Menjalankan Express HTTP server.
- * @param {number} [port=env.PORT]
- * @param {string} [host=env.HOST]
- * @returns {Promise<import('http').Server>}
- */
 export async function startServer(port = env.PORT, host = env.HOST) {
   const app = createServer();
   return new Promise((resolve) => {
@@ -167,11 +150,6 @@ export async function startServer(port = env.PORT, host = env.HOST) {
   });
 }
 
-/**
- * Menghentikan Express HTTP server secara graceful.
- * @param {import('http').Server} server
- * @returns {Promise<void>}
- */
 export async function stopServer(server) {
   if (!server) return;
   return new Promise((resolve, reject) => {

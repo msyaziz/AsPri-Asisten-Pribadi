@@ -74,12 +74,11 @@ describe('Checkpoint 6C — Tagihan Berulang (Recurring Bills)', () => {
   });
 
   it('2. listBills, updateBill, deleteBill', async () => {
-    // 2.1 listBills
+
     const list = await listBills({ q: 'TEST_BILL_Internet' });
     expect(list.bills.length).toBe(1);
     expect(list.bills[0].name).toBe('TEST_BILL_Internet');
 
-    // 2.2 updateBill
     const updated = await updateBill(createdBillId, {
       amount: 375000,
       remindDaysBefore: 5,
@@ -87,17 +86,15 @@ describe('Checkpoint 6C — Tagihan Berulang (Recurring Bills)', () => {
     expect(updated.amount).toBe(375000n);
     expect(updated.remind_days_before).toBe(5);
 
-    // 2.3 deleteBill (soft delete)
     await deleteBill(createdBillId);
     const afterDel = await listBills({ q: 'TEST_BILL_Internet' });
     expect(afterDel.bills.length).toBe(0);
   });
 
   it('3. Auto-Post: membuat transaksi otomatis pada tanggal tagihan bila auto_post = true', async () => {
-    const testDate = '2026-11-20'; // hari ke-20
+    const testDate = '2026-11-20';
     const day = 20;
 
-    // Buat tagihan dengan auto_post = true pada tgl 20
     const autoBill = await addBill({
       name: 'TEST_BILL_AutoNetflix',
       amount: 186000,
@@ -105,7 +102,6 @@ describe('Checkpoint 6C — Tagihan Berulang (Recurring Bills)', () => {
       autoPost: true,
     });
 
-    // Jalankan scheduler processRecurringBills pada tgl 20
     const run1 = await processRecurringBills({ targetDate: testDate });
     expect(run1.posted.length).toBeGreaterThan(0);
     const foundPosted = run1.posted.find((p) => p.bill.id === autoBill.id);
@@ -114,12 +110,10 @@ describe('Checkpoint 6C — Tagihan Berulang (Recurring Bills)', () => {
     expect(foundPosted.transaction.amount).toBe(186000n);
     expect(foundPosted.transaction.source).toBe('recurring');
 
-    // Verifikasi transaksi tercatat di transactions
     const txs = await getTransactions({ q: 'TEST_BILL_AutoNetflix' });
     expect(txs.transactions.length).toBe(1);
     expect(txs.transactions[0].source).toBe('recurring');
 
-    // Uji Idempoten: panggil processRecurringBills kedua kali pada periode yang sama -> TIDAK menduplikasi transaksi
     const run2 = await processRecurringBills({ targetDate: testDate });
     const duplicate = run2.posted.find((p) => p.bill.id === autoBill.id);
     expect(duplicate).toBeUndefined();
@@ -127,13 +121,12 @@ describe('Checkpoint 6C — Tagihan Berulang (Recurring Bills)', () => {
     const txsAfter = await getTransactions({ q: 'TEST_BILL_AutoNetflix' });
     expect(txsAfter.transactions.length).toBe(1);
 
-    // Bersihkan
     await pool.query('DELETE FROM transactions WHERE id = $1', [foundPosted.transaction.id]);
     await pool.query('DELETE FROM recurring_bills WHERE id = $1', [autoBill.id]);
   });
 
   it('4. Pengingat H-N & getUpcomingBills', async () => {
-    // Simulasi hari ini tgl 10, tagihan jatuh tempo tgl 12 (H-2)
+
     const testDate = '2026-11-10';
 
     const billReminder = await addBill({
@@ -144,29 +137,25 @@ describe('Checkpoint 6C — Tagihan Berulang (Recurring Bills)', () => {
       autoPost: false,
     });
 
-    // getUpcomingBills dalam 7 hari
     const upcoming = await getUpcomingBills(7, testDate);
     const foundUpcoming = upcoming.find((b) => b.id === billReminder.id);
     expect(foundUpcoming).toBeDefined();
     expect(foundUpcoming.daysUntilDue).toBe(2);
 
-    // processRecurringBills harus memasukkan ke daftar pengingat (reminded)
     const res = await processRecurringBills({ targetDate: testDate });
     const foundReminded = res.reminded.find((r) => r.bill.id === billReminder.id);
     expect(foundReminded).toBeDefined();
     expect(foundReminded.daysUntilDue).toBe(2);
 
-    // Idempoten reminder pada hari yang sama
     const resRepeat = await processRecurringBills({ targetDate: testDate });
     const repeatReminded = resRepeat.reminded.find((r) => r.bill.id === billReminder.id);
     expect(repeatReminded).toBeUndefined();
 
-    // Bersihkan
     await pool.query('DELETE FROM recurring_bills WHERE id = $1', [billReminder.id]);
   });
 
   it('5. AI Intent & Understand: mengenali perintah tagihan berulang', async () => {
-    // 5.1 Tambah tagihan
+
     const u1 = await understandMessage('tagihan wifi 350rb tiap tanggal 10');
     expect(u1.intent).toBe('tagihan_berulang');
     expect(u1.actions[0].tool).toBe('add_recurring_bill');
@@ -174,14 +163,13 @@ describe('Checkpoint 6C — Tagihan Berulang (Recurring Bills)', () => {
     expect(u1.actions[0].args.amount).toBe(350000);
     expect(u1.actions[0].args.day_of_month).toBe(10);
 
-    // 5.2 Daftar tagihan
     const u2 = await understandMessage('daftar tagihan');
     expect(u2.intent).toBe('tanya_data');
     expect(u2.actions[0].tool).toBe('list_bills');
   });
 
   it('6. Tool Execution: executeTool untuk add_recurring_bill dan list_bills', async () => {
-    // 6.1 Eksekusi add_recurring_bill
+
     const addRes = await executeTool({
       tool: 'add_recurring_bill',
       args: {
@@ -195,7 +183,6 @@ describe('Checkpoint 6C — Tagihan Berulang (Recurring Bills)', () => {
     expect(addRes.reply).toContain('Rp 86.000');
     expect(addRes.reply).toContain('25');
 
-    // 6.2 Eksekusi list_bills
     const listRes = await executeTool({
       tool: 'list_bills',
       args: {},
@@ -205,11 +192,10 @@ describe('Checkpoint 6C — Tagihan Berulang (Recurring Bills)', () => {
   });
 
   it('7. REST API /api/bills: otentikasi & seluruh alur CRUD', async () => {
-    // 7.1 Akses unauthenticated -> 401
+
     const unauth = await fetch(`${baseUrl}/api/bills`);
     expect(unauth.status).toBe(401);
 
-    // 7.2 POST /api/bills (buat tagihan baru)
     const postRes = await fetch(`${baseUrl}/api/bills`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: authCookie },
@@ -226,7 +212,6 @@ describe('Checkpoint 6C — Tagihan Berulang (Recurring Bills)', () => {
     expect(postData.ok).toBe(true);
     const billId = postData.data.id;
 
-    // 7.3 GET /api/bills/:id
     const getById = await fetch(`${baseUrl}/api/bills/${billId}`, {
       headers: { Cookie: authCookie },
     });
@@ -234,7 +219,6 @@ describe('Checkpoint 6C — Tagihan Berulang (Recurring Bills)', () => {
     const byIdData = await getById.json();
     expect(byIdData.data.name).toBe('TEST_BILL_AirPDAM');
 
-    // 7.4 PATCH /api/bills/:id
     const patchRes = await fetch(`${baseUrl}/api/bills/${billId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Cookie: authCookie },
@@ -244,7 +228,6 @@ describe('Checkpoint 6C — Tagihan Berulang (Recurring Bills)', () => {
     const patchData = await patchRes.json();
     expect(patchData.data.amount).toBe(135000);
 
-    // 7.5 DELETE /api/bills/:id
     const delRes = await fetch(`${baseUrl}/api/bills/${billId}`, {
       method: 'DELETE',
       headers: { Cookie: authCookie },

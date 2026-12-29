@@ -11,7 +11,6 @@ import {
 
 const router = Router();
 
-// GET /api/debts - Daftar hutang & piutang
 router.get('/', async (req, res) => {
   try {
     const filter = {
@@ -48,7 +47,6 @@ const createDebtSchema = z.object({
   note: z.string().nullable().optional(),
 });
 
-// POST /api/debts - Buat hutang/piutang baru
 router.post('/', async (req, res) => {
   const parsed = createDebtSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -72,7 +70,6 @@ router.post('/', async (req, res) => {
   }
 });
 
-// GET /api/debts/:id - Ambil detail hutang/piutang
 router.get('/:id', async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) {
@@ -105,7 +102,6 @@ const updateDebtSchema = z.object({
   status: z.enum(['open', 'paid']).optional(),
 });
 
-// PATCH /api/debts/:id - Ubah data hutang/piutang
 router.patch('/:id', async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) {
@@ -137,7 +133,6 @@ router.patch('/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/debts/:id - Hapus (soft delete) hutang/piutang
 router.delete('/:id', async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) {
@@ -164,7 +159,6 @@ const payDebtSchema = z.object({
   pocketId: z.number().nullable().optional(),
 });
 
-// POST /api/debts/:id/pay - Catat pembayaran hutang/piutang
 router.post('/:id/pay', async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) {

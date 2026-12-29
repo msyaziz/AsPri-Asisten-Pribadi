@@ -1,8 +1,3 @@
-/**
- * Service Laporan Keuangan & Tanya Data.
- * Sesuai prd.md §10, §12.4 dan 03-fase3-ai-agent-lanjutan.md.
- */
-
 import { DateTime } from 'luxon';
 import PQueue from 'p-queue';
 import { pool } from '../db/pool.js';
@@ -15,16 +10,6 @@ import { getCategoryByName } from './categories.js';
 const reportQueue = new PQueue({ concurrency: 1 });
 export const OVERVIEW_EMPTY_BUCKET_POLICY = 'zero_filled';
 
-/**
- * Mengambil ringkasan pengeluaran berdasarkan rentang waktu, kategori, atau kantong.
- * @param {object} [params]
- * @param {string} [params.range] 'today' | 'yesterday' | 'this_week' | 'last_week' | 'this_month' | 'last_month'
- * @param {string} [params.dateFrom]
- * @param {string} [params.dateTo]
- * @param {string|number} [params.category]
- * @param {string|number} [params.pocket]
- * @returns {Promise<object>}
- */
 export async function getSpendingReport(params = {}) {
   const { range, dateFrom, dateTo, category, pocket } = params;
   const { from, to, label } = resolveSymbolicDateRange(range, dateFrom, dateTo);
@@ -49,7 +34,6 @@ export async function getSpendingReport(params = {}) {
     }
   }
 
-  // 1. Total per kategori
   const catQuery = `
     SELECT COALESCE(c.name, 'Tanpa Kategori') AS category_name,
            SUM(t.amount)::bigint AS total,
@@ -76,7 +60,6 @@ export async function getSpendingReport(params = {}) {
     };
   });
 
-  // 2. Daftar transaksi ringkas (maks 10 terbaru)
   const itemsQuery = `
     SELECT t.id, t.amount, t.note, t.tx_date,
            COALESCE(c.name, '-') AS category_name,
@@ -111,14 +94,6 @@ export async function getSpendingReport(params = {}) {
   };
 }
 
-/**
- * Mengambil ringkasan pemasukan berdasarkan rentang waktu.
- * @param {object} [params]
- * @param {string} [params.range]
- * @param {string} [params.dateFrom]
- * @param {string} [params.dateTo]
- * @returns {Promise<object>}
- */
 export async function getIncomeReport(params = {}) {
   const { range, dateFrom, dateTo } = params;
   const { from, to, label } = resolveSymbolicDateRange(range, dateFrom, dateTo);
@@ -156,18 +131,6 @@ export async function getIncomeReport(params = {}) {
   };
 }
 
-/**
- * Mengambil daftar riwayat transaksi.
- * @param {object} [params]
- * @param {string} [params.range]
- * @param {string} [params.dateFrom]
- * @param {string} [params.dateTo]
- * @param {number} [params.limit=10]
- * @param {string} [params.type] 'masuk' | 'keluar'
- * @param {string|number} [params.pocket]
- * @param {string|number} [params.category]
- * @returns {Promise<object>}
- */
 export async function listTransactionsReport(params = {}) {
   const { range, dateFrom, dateTo, limit = 10, type, pocket, category } = params;
   const { from, to, label } = resolveSymbolicDateRange(range, dateFrom, dateTo);
@@ -226,13 +189,6 @@ export async function listTransactionsReport(params = {}) {
   };
 }
 
-/**
- * Mengambil laporan bulanan lengkap.
- * @param {object} [params]
- * @param {number} [params.year]
- * @param {number} [params.month]
- * @returns {Promise<object>}
- */
 export async function getMonthlyFinancialReport(params = {}) {
   const dt = nowWib();
   const year = params.year || dt.year;
@@ -242,7 +198,6 @@ export async function getMonthlyFinancialReport(params = {}) {
   const totalMoney = await getTotalMoney(period.id);
   const pockets = await getPocketBalances(period.id);
 
-  // Pemasukan & pengeluaran di periode ini
   const flowQuery = `
     SELECT type,
            SUM(amount)::bigint AS total,
@@ -269,7 +224,6 @@ export async function getMonthlyFinancialReport(params = {}) {
     if (r.type === 'keluar') spending = Number(r.total);
   }
 
-  // Hari terboros (pengeluaran terbesar dalam 1 tanggal pada periode ini)
   const topDayQuery = `
     SELECT to_char(tx_date, 'YYYY-MM-DD') AS date,
            SUM(amount)::bigint AS total
@@ -284,7 +238,6 @@ export async function getMonthlyFinancialReport(params = {}) {
     ? { date: topDayRes.rows[0].date, total: Number(topDayRes.rows[0].total) }
     : null;
 
-  // Pengeluaran per kategori
   const catQuery = `
     SELECT COALESCE(c.name, 'Lainnya') AS category_name, SUM(t.amount)::bigint AS total
     FROM transactions t
@@ -327,17 +280,6 @@ function capitalizeFirst(str) {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
-/**
- * Fungsi murni menghitung rentang tanggal laporan F8 dan rentang pembandingnya.
- * @param {'this_month'|'3m'|'6m'|'year'} range
- * @param {string} [anchor] Format YYYY-MM
- * @param {DateTime} [today] DateTime dalam zona Asia/Jakarta
- * @returns {{
- *   from: string, to: string, days: number, label: string,
- *   bucketFrom: string, bucketTo: string,
- *   compareFrom: string, compareTo: string, compareDays: number
- * }}
- */
 export function resolveRange(range = 'this_month', anchor = null, today = nowWib()) {
   const todayWib = today.setZone(CONSTANTS.TIMEZONE).startOf('day');
   let year = todayWib.year;
@@ -419,14 +361,6 @@ export function resolveRange(range = 'this_month', anchor = null, today = nowWib
   };
 }
 
-/**
- * Laporan overview F8 (KPI, breakdown kategori, dan tren bulanan) dibungkus antrean serial.
- * @param {object} [params]
- * @param {'this_month'|'3m'|'6m'|'year'} [params.range='this_month']
- * @param {string} [params.anchor]
- * @param {DateTime} [params.today]
- * @param {import('pg').PoolClient} [params.client]
- */
 export async function getReportsOverview(params = {}) {
   const { range = 'this_month', anchor = null, today = nowWib(), client = pool } = params;
   const resolved = resolveRange(range, anchor, today);
@@ -555,13 +489,6 @@ export async function getReportsOverview(params = {}) {
   });
 }
 
-/**
- * F1: Tren saldo harian dalam satu periode bulan kalender (1 query window CTE).
- * @param {string} [periodStr] Format YYYY-MM, default bulan WIB berjalan
- * @param {DateTime} [today]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<{ points: Array<{ date: string, total: number }> }>}
- */
 export async function getBalanceTrend(periodStr = null, today = nowWib(), client = pool) {
   const todayWib = today.setZone(CONSTANTS.TIMEZONE).startOf('day');
   let year = todayWib.year;
@@ -615,15 +542,9 @@ export async function getBalanceTrend(periodStr = null, today = nowWib(), client
   };
 }
 
-/**
- * F1: Delta mingguan [P1] membandingkan Senin s.d. hari ini vs rentang hari sama minggu lalu.
- * @param {DateTime} [today]
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<{ current: number, previous: number, delta_pct: number|null, from: string, to: string }>}
- */
 export async function getWeekCompare(today = nowWib(), client = pool) {
   const todayWib = today.setZone(CONSTANTS.TIMEZONE).startOf('day');
-  const monday = todayWib.startOf('week'); // Luxon: Senin = hari pertama minggu
+  const monday = todayWib.startOf('week');
   const prevMonday = monday.minus({ days: 7 });
   const prevToday = todayWib.minus({ days: 7 });
 
@@ -653,4 +574,3 @@ export async function getWeekCompare(today = nowWib(), client = pool) {
     to: toStr,
   };
 }
-

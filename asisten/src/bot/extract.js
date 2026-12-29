@@ -1,10 +1,3 @@
-/**
- * Ekstraksi konten pesan dari payload Baileys WhatsApp.
- * Spesifikasi: docs/01-fase1-bot-dasar.md bagian 8.5
- *
- * @param {any} msg WebMessageInfo
- * @returns {{ text: string, hasMedia: boolean, mediaType: string|null, quotedStanzaId: string|null }}
- */
 export function extractContent(msg) {
   if (!msg || !msg.message) {
     return { text: '', hasMedia: false, mediaType: null, quotedStanzaId: null };
@@ -12,7 +5,6 @@ export function extractContent(msg) {
 
   let m = msg.message;
 
-  // Buka pembungkus pesan (ephemeral, viewOnce, dll)
   while (
     m.ephemeralMessage?.message ||
     m.viewOnceMessage?.message ||
@@ -26,7 +18,6 @@ export function extractContent(msg) {
       m.documentWithCaptionMessage?.message;
   }
 
-  // Abaikan reaksi / protokol pesan
   if (m.reactionMessage || m.protocolMessage || m.pollUpdateMessage) {
     return { text: '', hasMedia: false, mediaType: null, quotedStanzaId: null };
   }

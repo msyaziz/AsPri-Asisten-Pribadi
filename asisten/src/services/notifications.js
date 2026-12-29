@@ -1,8 +1,3 @@
-/**
- * Service Notifikasi Aktif Dashboard (F9) [P7].
- * Kondisi aktif dihitung langsung dari DB tanpa tabel status dibaca/belum dan tanpa cache.
- */
-
 import { pool } from '../db/pool.js';
 import { ensureCurrentPeriod } from './periods.js';
 import { nowWib } from '../utils/time.js';
@@ -15,12 +10,6 @@ const SEVERITY_ORDER = {
   info: 2,
 };
 
-/**
- * Mengambil seluruh kondisi aktif yang membutuhkan perhatian pengguna (maks 99 item).
- * @param {object} [opts]
- * @param {boolean} [opts.countOnly=false]
- * @param {import('pg').PoolClient} [client]
- */
 export async function getNotifications(opts = {}, client = pool) {
   const { countOnly = false } = opts;
   const dt = nowWib();
@@ -50,7 +39,6 @@ export async function getNotifications(opts = {}, client = pool) {
     LIMIT 20
   `;
 
-  // Tagihan aktif jatuh tempo <= 3 hari yang belum dibayar di periode berjalan (memakai logika F4)
   const billDueSql = `
     SELECT rb.id, rb.name, rb.amount::bigint AS amount, rb.day_of_month
     FROM recurring_bills rb
@@ -99,7 +87,6 @@ export async function getNotifications(opts = {}, client = pool) {
 
   const items = [];
 
-  // 1. Bot down
   const botStatus = getBotStatus();
   if (botStatus.state !== 'connected') {
     items.push({
@@ -112,7 +99,6 @@ export async function getNotifications(opts = {}, client = pool) {
     });
   }
 
-  // 2. Pending actions menunggu konfirmasi
   for (const p of pendingRes.rows) {
     items.push({
       id: `pending:${p.id}`,
@@ -124,7 +110,6 @@ export async function getNotifications(opts = {}, client = pool) {
     });
   }
 
-  // 3. Kantong menipis (< 20%)
   for (const pk of pocketRes.rows) {
     items.push({
       id: `pocket_low:${pk.pocket_id}`,
@@ -136,7 +121,6 @@ export async function getNotifications(opts = {}, client = pool) {
     });
   }
 
-  // 4. Tagihan jatuh tempo <= 3 hari dan belum dibayar
   for (const b of billRes.rows) {
     const diff = Number(b.day_of_month) - todayDay;
     const dueLabel = diff === 0 ? 'hari ini' : `${diff} hari lagi`;
@@ -150,7 +134,6 @@ export async function getNotifications(opts = {}, client = pool) {
     });
   }
 
-  // 5. Hutang/piutang jatuh tempo <= 7 hari
   for (const d of debtRes.rows) {
     items.push({
       id: `debt_due:${d.id}`,
@@ -162,7 +145,6 @@ export async function getNotifications(opts = {}, client = pool) {
     });
   }
 
-  // 6. Tugas hari ini belum selesai
   for (const t of taskRes.rows) {
     items.push({
       id: `task_due:${t.id}`,

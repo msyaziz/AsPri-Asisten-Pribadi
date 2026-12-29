@@ -22,12 +22,11 @@ describe('Fase 2 - Pending Actions & Undo / Koreksi (Checkpoint E)', () => {
   let pocketKebutuhan;
 
   beforeAll(async () => {
-    // Gunakan tahun 2096 untuk isolasi test
+
     testPeriod = await ensurePeriod(2096, 1);
     pocketHiburan = await getPocketByName('Hiburan');
     pocketKebutuhan = await getPocketByName('Kebutuhan');
 
-    // Bersihkan data tahun 2096
     await pool.query('DELETE FROM pending_actions');
     await pool.query(
       'DELETE FROM action_log WHERE entity_id IN (SELECT id FROM transactions WHERE period_id = $1)',
@@ -37,7 +36,6 @@ describe('Fase 2 - Pending Actions & Undo / Koreksi (Checkpoint E)', () => {
     await pool.query('DELETE FROM transactions WHERE period_id = $1', [testPeriod.id]);
     await pool.query('DELETE FROM period_pockets WHERE period_id = $1', [testPeriod.id]);
 
-    // Beri modal awal di kantong Hiburan dan Kebutuhan
     await pool.query(
       `INSERT INTO period_pockets (period_id, pocket_id, alloc_percent, alloc_amount, rollover_in)
        VALUES
@@ -87,7 +85,7 @@ describe('Fase 2 - Pending Actions & Undo / Koreksi (Checkpoint E)', () => {
     });
 
     it('secara otomatis mengabaikan pending action yang kedaluwarsa', async () => {
-      // Buat pending action yang sudah lewat waktu (-1 menit)
+
       const res = await pool.query(
         `INSERT INTO pending_actions (type, payload, status, expires_at)
          VALUES ('test_expired', '{}', 'waiting', now() - interval '1 minute')
@@ -107,11 +105,10 @@ describe('Fase 2 - Pending Actions & Undo / Koreksi (Checkpoint E)', () => {
 
   describe('Undo & Koreksi (batal / ralat)', () => {
     it('membatalkan transaksi terakhir (undo action) dan memulihkan saldo', async () => {
-      // Saldo Hiburan awal: 500.000
+
       const initialBal = (await getPocketBalance(testPeriod.id, pocketHiburan.id)).balance;
       expect(initialBal).toBe(500000n);
 
-      // 1. Buat transaksi kopi 18rb
       const tx = await addTransaction({
         periodId: testPeriod.id,
         type: 'keluar',
@@ -122,28 +119,24 @@ describe('Fase 2 - Pending Actions & Undo / Koreksi (Checkpoint E)', () => {
         botReplyId: 'reply_kopi_1',
       });
 
-      // Saldo setelah transaksi: 500.000 - 18.000 = 482.000
       const balAfter = (await getPocketBalance(testPeriod.id, pocketHiburan.id)).balance;
       expect(balAfter).toBe(482000n);
 
-      // 2. Ambil aksi terakhir yang bisa dibatalkan
       const lastAction = await getLastUndoableAction();
       expect(lastAction).toBeDefined();
       expect(lastAction.entity).toBe('transaction');
       expect(lastAction.action).toBe('create');
       expect(lastAction.entity_id).toBe(tx.id.toString());
 
-      // 3. Batalkan aksi (undo)
       const undoRes = await undoAction(lastAction.id);
       expect(undoRes.success).toBe(true);
 
-      // 4. Saldo Hiburan pulih kembali ke 500.000
       const balRestored = (await getPocketBalance(testPeriod.id, pocketHiburan.id)).balance;
       expect(balRestored).toBe(500000n);
     });
 
     it('membatalkan transaksi spesifik via reply (botReplyId)', async () => {
-      // Buat transaksi A dan transaksi B
+
       const txA = await addTransaction({
         periodId: testPeriod.id,
         type: 'keluar',
@@ -162,20 +155,17 @@ describe('Fase 2 - Pending Actions & Undo / Koreksi (Checkpoint E)', () => {
         botReplyId: 'reply_tx_B',
       });
 
-      // User membalas (reply) pesan bot txA dengan "batal"
       const actionA = await getLastUndoableAction({ botReplyId: 'reply_tx_A' });
       expect(actionA).toBeDefined();
       expect(actionA.entity_id).toBe(txA.id.toString());
 
       await undoAction(actionA.id);
 
-      // Pastikan txA sudah terhapus (deleted_at NOT NULL)
       const checkA = await pool.query('SELECT deleted_at FROM transactions WHERE id = $1', [
         txA.id,
       ]);
       expect(checkA.rows[0].deleted_at).not.toBeNull();
 
-      // txB masih aktif
       const checkB = await pool.query('SELECT deleted_at FROM transactions WHERE id = $1', [
         txB.id,
       ]);
@@ -183,12 +173,11 @@ describe('Fase 2 - Pending Actions & Undo / Koreksi (Checkpoint E)', () => {
     });
 
     it('meralat nominal transaksi terakhir (ralat jadi 30rb)', async () => {
-      // Ambil transaksi terakhir (txB senilai 30.000)
+
       const lastTx = await getLastTransaction();
       expect(lastTx).toBeDefined();
       expect(lastTx.amount).toBe(30000n);
 
-      // Ralat jadi 45.000
       const { previous, updated } = await reviseLastTransaction({
         amount: 45000,
         note: 'transaksi B diralat',
@@ -198,7 +187,6 @@ describe('Fase 2 - Pending Actions & Undo / Koreksi (Checkpoint E)', () => {
       expect(updated.amount).toBe(45000n);
       expect(updated.note).toBe('transaksi B diralat');
 
-      // Verifikasi di action_log bahwa nilai lama tersimpan di before_data
       const logRes = await pool.query(
         "SELECT * FROM action_log WHERE entity = 'transaction' AND entity_id = $1 AND action = 'update' ORDER BY id DESC LIMIT 1",
         [updated.id]
@@ -215,7 +203,6 @@ describe('Fase 2 - Pending Actions & Undo / Koreksi (Checkpoint E)', () => {
       const balKebAwal = (await getPocketBalance(testPeriod.id, pocketKebutuhan.id)).balance;
       const balHibAwal = (await getPocketBalance(testPeriod.id, pocketHiburan.id)).balance;
 
-      // Transfer 50.000 dari Kebutuhan ke Hiburan
       const tr = await transferBetweenPockets({
         periodId: testPeriod.id,
         fromPocketId: pocketKebutuhan.id,
@@ -224,7 +211,6 @@ describe('Fase 2 - Pending Actions & Undo / Koreksi (Checkpoint E)', () => {
         note: 'transfer uji',
       });
 
-      // Saldo setelah transfer
       expect((await getPocketBalance(testPeriod.id, pocketKebutuhan.id)).balance).toBe(
         balKebAwal - 50000n
       );
@@ -232,14 +218,11 @@ describe('Fase 2 - Pending Actions & Undo / Koreksi (Checkpoint E)', () => {
         balHibAwal + 50000n
       );
 
-      // Ambil aksi transfer terakhir
       const lastAction = await getLastUndoableAction();
       expect(lastAction.entity).toBe('transfer');
 
-      // Batalkan transfer
       await undoAction(lastAction.id);
 
-      // Saldo kedua kantong pulih sempurna
       expect((await getPocketBalance(testPeriod.id, pocketKebutuhan.id)).balance).toBe(
         balKebAwal
       );
@@ -249,4 +232,3 @@ describe('Fase 2 - Pending Actions & Undo / Koreksi (Checkpoint E)', () => {
     });
   });
 });
-

@@ -1,26 +1,8 @@
-/**
- * Service Penyimpanan dan Pengelolaan Struk (Receipts).
- * Sesuai prd.md §8.10, §9.3 dan 06-fase6-fitur-lanjutan.md.
- */
-
 import { pool } from '../db/pool.js';
 import fs from 'fs/promises';
 import path from 'path';
 import { logger } from '../utils/logger.js';
 
-/**
- * Menyimpan data struk baru ke database.
- * @param {object} params
- * @param {string} params.filePath
- * @param {string} [params.merchant]
- * @param {number|bigint} [params.total]
- * @param {string} [params.receiptDate] YYYY-MM-DD
- * @param {Array<object>} [params.items]
- * @param {object} [params.rawJson]
- * @param {'pending'|'confirmed'|'rejected'|'failed'} [params.status='pending']
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function createReceipt(params, client = pool) {
   const {
     filePath,
@@ -53,24 +35,11 @@ export async function createReceipt(params, client = pool) {
   return res.rows[0];
 }
 
-/**
- * Mengambil struk berdasarkan ID.
- * @param {number} id
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object|null>}
- */
 export async function getReceiptById(id, client = pool) {
   const res = await client.query('SELECT * FROM receipts WHERE id = $1', [id]);
   return res.rows[0] || null;
 }
 
-/**
- * Memperbarui status atau data struk.
- * @param {number} id
- * @param {object} patch
- * @param {import('pg').PoolClient} [client]
- * @returns {Promise<object>}
- */
 export async function updateReceipt(id, patch, client = pool) {
   const updates = [];
   const values = [];
@@ -109,11 +78,6 @@ export async function updateReceipt(id, patch, client = pool) {
   return res.rows[0];
 }
 
-/**
- * Membersihkan berkas struk yang lebih tua dari N bulan.
- * @param {number} [months=12]
- * @returns {Promise<number>} Jumlah berkas yang dihapus
- */
 export async function cleanOldReceipts(months = 12) {
   const res = await pool.query(
     `SELECT id, file_path

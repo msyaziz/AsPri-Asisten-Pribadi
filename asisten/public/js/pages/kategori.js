@@ -1,11 +1,3 @@
-/**
- * Halaman Kategori (#/kategori) — mengikuti 04-kategori.desktop.svg, design-system.md, dan rules.md.
- * - Daftar kategori (kiri): icon chip 32 R8, kantong bawaan, jumlah transaksi, checkbox aktif 24 R6, edit.
- * - Aturan kata kunci (kanan): limit 50, cari di klien, tag sumber (Seed/Koreksi/AI), hits, hapus.
- * - AutoAnimate dipasang lazy pada tbody aturan kata kunci (rules.md §3.3).
- * - Tanpa innerHTML dengan data pengguna.
- */
-
 import { api } from '../api.js';
 import { showToast } from '../state.js';
 import { el, icon, iconChip } from '../utils/dom.js';

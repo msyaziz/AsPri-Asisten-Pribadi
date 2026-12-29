@@ -1,8 +1,3 @@
-/**
- * Hash Router + View Transitions API (rules.md §3.1).
- * Mendukung dynamic import() per halaman dan cleanup() wajib sebelum pindah.
- */
-
 import { state, checkAuth } from './state.js';
 import { updateShell } from './shell.js';
 import { scrollTop } from './utils/scroll.js';
@@ -118,7 +113,7 @@ export async function navigate() {
   try {
     await activeTransition.finished;
   } catch {
-    // Transisi dibatalkan oleh navigasi baru — aman diabaikan
+
   } finally {
     activeTransition = null;
   }

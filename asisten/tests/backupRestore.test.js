@@ -1,15 +1,3 @@
-/**
- * Test Checkpoint 7A — Sistem Backup & Restore.
- * Sesuai 07-fase7-hardening-ops.md §2 (Backup & Restore) & §3.
- *
- * Cakupan:
- *   1. Skrip backup.sh, restore.sh, verify-restore.sh dapat dieksekusi
- *   2. backup.sh membuat arsip .tar.gz valid dengan database.dump & metadata.json
- *   3. restore.sh berhasil memulihkan database ke asisten_restore_test
- *   4. verify-restore.sh memverifikasi seluruh tabel dan saldo 100% identik
- *   5. Rotasi backup: direktori daily & weekly dikelola dengan benar
- */
-
 import { describe, it, expect, afterAll } from 'vitest';
 import { execSync } from 'child_process';
 import path from 'path';
@@ -24,7 +12,7 @@ describe('Checkpoint 7A — Backup, Restore & Verifikasi Database', () => {
   let createdBackupPath = '';
 
   afterAll(() => {
-    // Bersihkan database uji restore jika ada
+
     try {
       execSync('docker exec asisten-postgres psql -U asisten -d postgres -c "DROP DATABASE IF EXISTS asisten_restore_test;"', {
         stdio: 'ignore',
@@ -48,14 +36,12 @@ describe('Checkpoint 7A — Backup, Restore & Verifikasi Database', () => {
     const backupCmd = `bash "${path.join(projectRoot, 'scripts', 'backup.sh')}"`;
     const output = execSync(backupCmd, { cwd: projectRoot, encoding: 'utf-8' });
 
-    // Output baris terakhir adalah path file backup
     const lines = output.trim().split('\n');
     createdBackupPath = lines[lines.length - 1].trim();
 
     expect(fs.existsSync(createdBackupPath), `File backup harus ada: ${createdBackupPath}`).toBe(true);
     expect(createdBackupPath).toMatch(/asisten_backup_\d{8}_\d{6}\.tar\.gz$/);
 
-    // Periksa isi arsip tar
     const listTar = execSync(`tar -ztvf "${createdBackupPath}"`, { encoding: 'utf-8' });
     expect(listTar).toContain('database.dump');
     expect(listTar).toContain('metadata.json');
