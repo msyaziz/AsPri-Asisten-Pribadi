@@ -88,7 +88,7 @@ export async function addBill(params, client = pool) {
  * @returns {Promise<object>}
  */
 export async function listBills(filter = {}, client = pool) {
-  const { isActive, q, page = 1, limit = 50 } = filter;
+  const { isActive, period, q, page = 1, limit = 50 } = filter;
 
   const conditions = ['rb.deleted_at IS NULL'];
   const values = [];
@@ -115,8 +115,20 @@ export async function listBills(filter = {}, client = pool) {
   const numPage = Math.max(1, Number(page) || 1);
   const offset = (numPage - 1) * numLimit;
 
-  const curPeriod = await ensureCurrentPeriod(client);
-  const queryValues = [...values, curPeriod.id, numLimit, offset];
+  let targetPeriodId = 0;
+  if (period && /^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
+    const [y, m] = period.split('-').map(Number);
+    const pRes = await client.query(
+      'SELECT id FROM periods WHERE year = $1 AND month = $2',
+      [y, m]
+    );
+    targetPeriodId = pRes.rows[0]?.id || 0;
+  } else {
+    const curPeriod = await ensureCurrentPeriod(client);
+    targetPeriodId = curPeriod.id;
+  }
+
+  const queryValues = [...values, targetPeriodId, numLimit, offset];
   const periodIdx = queryValues.length - 2;
   const limitIdx = queryValues.length - 1;
   const offsetIdx = queryValues.length;

@@ -244,7 +244,11 @@ export async function getMonthlyFinancialReport(params = {}) {
 
   // Pemasukan & pengeluaran di periode ini
   const flowQuery = `
-    SELECT type, SUM(amount)::bigint AS total
+    SELECT type,
+           SUM(amount)::bigint AS total,
+           COUNT(id)::int AS count,
+           COUNT(id) FILTER (WHERE ai_confidence IS NOT NULL)::int AS ai_count,
+           COALESCE(SUM(amount) FILTER (WHERE type = 'masuk' AND is_monthly_income = TRUE), 0)::bigint AS monthly_income
     FROM transactions
     WHERE period_id = $1 AND deleted_at IS NULL
     GROUP BY type
@@ -252,10 +256,33 @@ export async function getMonthlyFinancialReport(params = {}) {
   const flowRes = await pool.query(flowQuery, [period.id]);
   let income = 0;
   let spending = 0;
+  let monthlyIncome = 0;
+  let txCount = 0;
+  let aiCount = 0;
   for (const r of flowRes.rows) {
-    if (r.type === 'masuk') income = Number(r.total);
+    txCount += Number(r.count || 0);
+    aiCount += Number(r.ai_count || 0);
+    if (r.type === 'masuk') {
+      income = Number(r.total);
+      monthlyIncome = Number(r.monthly_income || 0);
+    }
     if (r.type === 'keluar') spending = Number(r.total);
   }
+
+  // Hari terboros (pengeluaran terbesar dalam 1 tanggal pada periode ini)
+  const topDayQuery = `
+    SELECT to_char(tx_date, 'YYYY-MM-DD') AS date,
+           SUM(amount)::bigint AS total
+    FROM transactions
+    WHERE period_id = $1 AND type = 'keluar' AND deleted_at IS NULL
+    GROUP BY tx_date
+    ORDER BY total DESC, tx_date DESC
+    LIMIT 1
+  `;
+  const topDayRes = await pool.query(topDayQuery, [period.id]);
+  const topSpendingDay = topDayRes.rows[0]
+    ? { date: topDayRes.rows[0].date, total: Number(topDayRes.rows[0].total) }
+    : null;
 
   // Pengeluaran per kategori
   const catQuery = `
@@ -274,14 +301,21 @@ export async function getMonthlyFinancialReport(params = {}) {
 
   return {
     period: `${year}-${String(month).padStart(2, '0')}`,
+    status: period.status || 'open',
     grandTotal: Number(totalMoney.grandTotal),
     mainBalance: Number(totalMoney.mainBalance),
     pocketsTotal: Number(totalMoney.pocketsTotal),
     income,
+    monthlyIncome,
     spending,
+    txCount,
+    aiCount,
+    topSpendingDay,
     pockets: pockets.map((p) => ({
-      name: p.name,
-      balance: Number(p.currentBalance),
+      name: p.pocketName ?? p.name,
+      balance: Number(p.balance ?? p.currentBalance ?? 0),
+      allocAmount: Number(p.allocAmount ?? 0),
+      rolloverIn: Number(p.rolloverIn ?? 0),
       rolloverMode: p.rolloverMode,
     })),
     spendingByCategory,
@@ -443,13 +477,27 @@ export async function getReportsOverview(params = {}) {
       FROM transactions
       WHERE deleted_at IS NULL AND tx_date BETWEEN $1 AND $2
     `;
+    const compareCatSql = `
+      SELECT COALESCE(c.name, 'Tanpa Kategori') AS category,
+             COALESCE(SUM(t.amount), 0)::bigint AS total
+      FROM transactions t
+      LEFT JOIN categories c ON c.id = t.category_id
+      WHERE t.type = 'keluar' AND t.deleted_at IS NULL AND t.tx_date BETWEEN $1 AND $2
+      GROUP BY COALESCE(c.name, 'Tanpa Kategori')
+    `;
 
-    const [kpiRes, catRes, trendRes, compareRes] = await Promise.all([
+    const [kpiRes, catRes, trendRes, compareRes, compareCatRes] = await Promise.all([
       client.query(kpiSql, [queryFrom, queryTo]),
       client.query(catSql, [queryFrom, queryTo]),
       client.query(trendSql, [queryFrom, queryTo, resolved.bucketFrom, resolved.bucketTo]),
       client.query(compareSql, [resolved.compareFrom, resolved.compareTo]),
+      client.query(compareCatSql, [resolved.compareFrom, resolved.compareTo]),
     ]);
+
+    const prevCatMap = new Map();
+    for (const r of compareCatRes.rows) {
+      prevCatMap.set(r.category, Number(r.total));
+    }
 
     const totalKeluar = Number(kpiRes.rows[0]?.keluar || 0);
     const totalMasuk = Number(kpiRes.rows[0]?.masuk || 0);
@@ -467,12 +515,17 @@ export async function getReportsOverview(params = {}) {
     const byCategory = catRes.rows.map((r) => {
       const total = Number(r.total);
       const count = Number(r.count);
+      const prevTotal = prevCatMap.get(r.category) || 0;
+      const deltaPct =
+        prevTotal > 0 ? Math.round(((total - prevTotal) / prevTotal) * 1000) / 10 : null;
       return {
         category: r.category,
         total,
         count,
         pct: totalKeluar > 0 ? Math.round((total / totalKeluar) * 1000) / 10 : 0,
         avg: count > 0 ? Math.round(total / count) : 0,
+        prev_total: prevTotal,
+        delta_pct: deltaPct,
       };
     });
 

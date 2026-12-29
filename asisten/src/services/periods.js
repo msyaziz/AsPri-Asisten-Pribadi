@@ -150,9 +150,37 @@ export async function getTotalMoney(periodId, client = pool) {
  */
 export async function listPeriods(client = pool) {
   const res = await client.query(
-    'SELECT * FROM periods ORDER BY year DESC, month DESC'
+    `SELECT
+       p.*,
+       COALESCE(tx.monthly_income, 0)::bigint AS monthly_income,
+       COALESCE(tx.total_expense, 0)::bigint AS total_expense,
+       CASE WHEN p.status = 'closed' THEN COALESCE(ro.carry_total, 0)::bigint ELSE NULL END AS carry_total,
+       CASE WHEN p.status = 'closed' THEN COALESCE(ro.return_total, 0)::bigint ELSE NULL END AS return_total
+     FROM periods p
+     LEFT JOIN LATERAL (
+       SELECT
+         SUM(t.amount) FILTER (WHERE t.type = 'masuk' AND t.is_monthly_income = TRUE) AS monthly_income,
+         SUM(t.amount) FILTER (WHERE t.type = 'keluar') AS total_expense
+       FROM transactions t
+       WHERE t.period_id = p.id AND t.deleted_at IS NULL
+     ) tx ON TRUE
+     LEFT JOIN LATERAL (
+       SELECT
+         SUM(GREATEST(pp.closing_balance, 0)) FILTER (WHERE pk.rollover_mode = 'carry') AS carry_total,
+         SUM(GREATEST(pp.closing_balance, 0)) FILTER (WHERE pk.rollover_mode = 'return') AS return_total
+       FROM period_pockets pp
+       JOIN pockets pk ON pk.id = pp.pocket_id
+       WHERE pp.period_id = p.id AND pp.closing_balance IS NOT NULL
+     ) ro ON TRUE
+     ORDER BY p.year DESC, p.month DESC`
   );
-  return res.rows;
+  return res.rows.map((r) => ({
+    ...r,
+    monthly_income: Number(r.monthly_income || 0),
+    total_expense: Number(r.total_expense || 0),
+    carry_total: r.carry_total !== null && r.carry_total !== undefined ? Number(r.carry_total) : null,
+    return_total: r.return_total !== null && r.return_total !== undefined ? Number(r.return_total) : null,
+  }));
 }
 
 /**
@@ -178,7 +206,10 @@ export async function getPeriodSummary(periodParam, client = pool) {
     `SELECT
        type,
        COUNT(id)::int AS count,
-       COALESCE(SUM(amount), 0)::bigint AS total
+       COUNT(id) FILTER (WHERE ai_confidence IS NOT NULL)::int AS ai_count,
+       COALESCE(SUM(amount), 0)::bigint AS total,
+       COALESCE(SUM(amount) FILTER (WHERE type = 'masuk' AND is_monthly_income = TRUE), 0)::bigint AS monthly_income,
+       MIN(tx_date) FILTER (WHERE type = 'masuk' AND is_monthly_income = TRUE) AS monthly_income_date
      FROM transactions
      WHERE period_id = $1 AND deleted_at IS NULL
      GROUP BY type`,
@@ -187,11 +218,26 @@ export async function getPeriodSummary(periodParam, client = pool) {
 
   let totalIncome = 0n;
   let totalExpense = 0n;
+  let monthlyIncome = 0n;
+  let monthlyIncomeDate = null;
   let txCount = 0;
+  let incomeCount = 0;
+  let aiCount = 0;
 
   for (const row of statsRes.rows) {
     txCount += row.count;
-    if (row.type === 'masuk') totalIncome += BigInt(row.total);
+    aiCount += row.ai_count || 0;
+    if (row.type === 'masuk') {
+      totalIncome += BigInt(row.total);
+      incomeCount += row.count;
+      monthlyIncome += BigInt(row.monthly_income || 0);
+      if (row.monthly_income_date) {
+        monthlyIncomeDate =
+          row.monthly_income_date instanceof Date
+            ? row.monthly_income_date.toISOString().slice(0, 10)
+            : String(row.monthly_income_date).slice(0, 10);
+      }
+    }
     if (row.type === 'keluar') totalExpense += BigInt(row.total);
   }
 
@@ -208,13 +254,20 @@ export async function getPeriodSummary(periodParam, client = pool) {
     pocketsTotal: Number(totalMoney.pocketTotal),
     totalIncome: Number(totalIncome),
     totalExpense: Number(totalExpense),
+    monthlyIncome: Number(monthlyIncome),
+    monthlyIncomeDate,
     transactionCount: txCount,
+    incomeCount,
+    aiCount,
     pockets: pockets.map((p) => ({
       pocketId: p.pocketId,
       pocketName: p.pocketName,
       balance: Number(p.balance),
       rolloverMode: p.rolloverMode,
-      allocPercent: p.allocPercent ? Number(p.allocPercent) : null,
+      allocPercent:
+        p.allocPercent !== null && p.allocPercent !== undefined
+          ? Number(p.allocPercent)
+          : null,
       allocAmount: Number(p.allocAmount || 0),
     })),
   };

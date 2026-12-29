@@ -278,13 +278,45 @@ export async function getDebts(filter = {}, client = pool) {
   );
   const total = countRes.rows[0]?.total || 0;
 
-  // Ringkasan saldo hutang & piutang aktif (open)
+  // Ringkasan saldo hutang & piutang aktif (open) beserta stat kartu dashboard
   const summaryRes = await client.query(
-    `SELECT
-       COALESCE(SUM(CASE WHEN direction = 'hutang' AND status = 'open' THEN (amount - paid_amount) ELSE 0 END), 0) AS total_hutang,
-       COALESCE(SUM(CASE WHEN direction = 'piutang' AND status = 'open' THEN (amount - paid_amount) ELSE 0 END), 0) AS total_piutang
+    `WITH today_wib AS (
+       SELECT (now() AT TIME ZONE 'Asia/Jakarta')::date AS d
+     )
+     SELECT
+       COALESCE(SUM(CASE WHEN d.direction = 'hutang' AND d.status = 'open' THEN (d.amount - d.paid_amount) ELSE 0 END), 0)::bigint AS total_hutang,
+       COALESCE(SUM(CASE WHEN d.direction = 'piutang' AND d.status = 'open' THEN (d.amount - d.paid_amount) ELSE 0 END), 0)::bigint AS total_piutang,
+       COUNT(d.id) FILTER (WHERE d.direction = 'hutang' AND d.status = 'open')::int AS count_hutang,
+       COUNT(d.id) FILTER (WHERE d.direction = 'piutang' AND d.status = 'open')::int AS count_piutang,
+       COUNT(d.id) FILTER (
+         WHERE d.status = 'open'
+           AND d.due_date IS NOT NULL
+           AND d.due_date BETWEEN t.d AND (t.d + 7)
+       )::int AS due_soon_count,
+       COUNT(d.id) FILTER (
+         WHERE d.status = 'paid'
+           AND date_trunc(
+             'month',
+             COALESCE(
+               (SELECT MAX(al.created_at) FROM action_log al WHERE al.entity = 'debt' AND al.entity_id = d.id),
+               d.created_at
+             ) AT TIME ZONE 'Asia/Jakarta'
+           ) = date_trunc('month', t.d::timestamp)
+       )::int AS paid_this_month
+     FROM debts d
+     CROSS JOIN today_wib t
+     WHERE d.deleted_at IS NULL`
+  );
+
+  const dueSoonNextRes = await client.query(
+    `SELECT person, to_char(due_date, 'YYYY-MM-DD') AS due_date
      FROM debts
-     WHERE deleted_at IS NULL`
+     WHERE deleted_at IS NULL
+       AND status = 'open'
+       AND due_date IS NOT NULL
+       AND due_date BETWEEN (now() AT TIME ZONE 'Asia/Jakarta')::date AND ((now() AT TIME ZONE 'Asia/Jakarta')::date + 7)
+     ORDER BY due_date ASC, id ASC
+     LIMIT 1`
   );
 
   const numLimit = Math.max(1, Math.min(Number(limit) || 50, 100));
@@ -314,6 +346,9 @@ export async function getDebts(filter = {}, client = pool) {
     remaining_amount: BigInt(r.amount) - BigInt(r.paid_amount),
   }));
 
+  const sRow = summaryRes.rows[0] || {};
+  const nextRow = dueSoonNextRes.rows[0] || null;
+
   return {
     debts: items,
     total,
@@ -321,8 +356,13 @@ export async function getDebts(filter = {}, client = pool) {
     limit: numLimit,
     totalPages: Math.ceil(total / numLimit),
     summary: {
-      totalHutang: BigInt(summaryRes.rows[0]?.total_hutang || 0),
-      totalPiutang: BigInt(summaryRes.rows[0]?.total_piutang || 0),
+      totalHutang: BigInt(sRow.total_hutang || 0),
+      totalPiutang: BigInt(sRow.total_piutang || 0),
+      countHutang: Number(sRow.count_hutang || 0),
+      countPiutang: Number(sRow.count_piutang || 0),
+      dueSoonCount: Number(sRow.due_soon_count || 0),
+      dueSoonNext: nextRow ? { person: nextRow.person, dueDate: nextRow.due_date } : null,
+      paidThisMonth: Number(sRow.paid_this_month || 0),
     },
   };
 }

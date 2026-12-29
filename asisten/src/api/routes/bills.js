@@ -16,6 +16,7 @@ router.get('/', async (req, res) => {
   try {
     const filter = {
       isActive: req.query.is_active !== undefined ? req.query.is_active : req.query.isActive,
+      period: req.query.period,
       q: req.query.q,
       page: req.query.page ? Number(req.query.page) : 1,
       limit: req.query.limit ? Number(req.query.limit) : 50,

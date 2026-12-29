@@ -52,20 +52,33 @@ export async function getPocketById(id, client = pool) {
 export async function getPocketBalances(periodId, client = pool) {
   const res = await client.query(
     `SELECT
-       period_id, pocket_id, pocket_name,
-       rollover_in::bigint, alloc_amount::bigint,
-       income_direct::bigint, transfer_in::bigint,
-       transfer_out::bigint, spent::bigint,
-       balance::bigint
-     FROM v_pocket_balance
-     WHERE period_id = $1
-     ORDER BY pocket_id`,
+       v.period_id, v.pocket_id, v.pocket_name,
+       p.rollover_mode,
+       p.is_active,
+       p.sort_order,
+       pp.alloc_percent,
+       v.rollover_in::bigint, v.alloc_amount::bigint,
+       v.income_direct::bigint, v.transfer_in::bigint,
+       v.transfer_out::bigint, v.spent::bigint,
+       v.balance::bigint
+     FROM v_pocket_balance v
+     JOIN pockets p ON p.id = v.pocket_id
+     JOIN period_pockets pp ON pp.period_id = v.period_id AND pp.pocket_id = v.pocket_id
+     WHERE v.period_id = $1
+     ORDER BY p.sort_order, v.pocket_id`,
     [periodId]
   );
   return res.rows.map((r) => ({
     periodId: r.period_id,
     pocketId: r.pocket_id,
     pocketName: r.pocket_name,
+    rolloverMode: r.rollover_mode,
+    isActive: r.is_active,
+    sortOrder: r.sort_order,
+    allocPercent:
+      r.alloc_percent !== null && r.alloc_percent !== undefined
+        ? Number(r.alloc_percent)
+        : null,
     rolloverIn: BigInt(r.rollover_in),
     allocAmount: BigInt(r.alloc_amount),
     incomeDirect: BigInt(r.income_direct),

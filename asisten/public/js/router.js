@@ -1,90 +1,126 @@
 /**
- * Client-side Hash Router.
- * Sesuai prd.md §14 dan 05-fase5-dashboard-web.md §4.
+ * Hash Router + View Transitions API (rules.md §3.1).
+ * Mendukung dynamic import() per halaman dan cleanup() wajib sebelum pindah.
  */
 
 import { state, checkAuth } from './state.js';
+import { updateShell } from './shell.js';
+import { scrollTop } from './utils/scroll.js';
+import { el, icon } from './utils/dom.js';
 
-const routes = {};
+const routeLoaders = new Map();
+let currentCleanup = null;
+let isFirstRender = true;
+let activeTransition = null;
 
-export function registerRoute(path, handler) {
-  routes[path] = handler;
+export function registerRoute(path, loader) {
+  routeLoaders.set(path, loader);
+}
+
+function parseHash() {
+  const raw = window.location.hash || '#/';
+  const cleaned = raw.replace(/^#\/?/, '');
+  const [pathPart, queryPart] = cleaned.split('?');
+  return {
+    path: pathPart || '',
+    params: new URLSearchParams(queryPart || ''),
+  };
+}
+
+function renderNotReady(container, path) {
+  const label = path ? `#/${path}` : '#/';
+  const card = el(
+    'section',
+    { className: 'card empty-state', style: { minHeight: '280px' } },
+    el('span', { className: 'empty-state-chip' }, icon('info', 20, '#1D7A62')),
+    el('h2', { className: 'empty-state-title', text: 'Halaman belum dikerjakan' }),
+    el('p', {
+      className: 'empty-state-text',
+      text: `Rute ${label} dijadwalkan pada langkah berikutnya. Saat ini baru halaman Dashboard (#/) yang dibangun.`,
+    }),
+    el('a', { href: '#/', className: 'btn btn-primary', text: 'Kembali ke Dashboard' })
+  );
+  container.appendChild(card);
+  return () => {};
 }
 
 export async function navigate() {
-  const hash = window.location.hash || '#/';
-  const [routePath, queryString] = hash.split('?');
-  const params = new URLSearchParams(queryString || '');
+  const { path, params } = parseHash();
 
-  // Cek otentikasi
-  if (!state.isAuthenticated && routePath !== '#/login') {
+  if (!state.isAuthenticated && path !== 'login') {
     const user = await checkAuth();
-    if (!user) {
+    if (!user && path !== 'login') {
       window.location.hash = '#/login';
       return;
     }
   }
 
-  // Jika sudah login tapi buka login page, arahkan ke beranda
-  if (state.isAuthenticated && routePath === '#/login') {
+  if (state.isAuthenticated && path === 'login') {
     window.location.hash = '#/';
     return;
   }
 
-  // Update navigasi aktif
-  updateNav(routePath);
+  const view = document.getElementById('app');
+  if (!view) return;
 
-  const handler = routes[routePath] || routes['#/'];
-  const appEl = document.getElementById('app');
+  const swap = async () => {
+    if (typeof currentCleanup === 'function') {
+      try {
+        currentCleanup();
+      } catch {}
+      currentCleanup = null;
+    }
+    view.replaceChildren();
+    updateShell(path);
 
-  if (handler && appEl) {
-    appEl.innerHTML = `
-      <div class="flex items-center justify-center p-12 text-slate-400">
-        <svg class="animate-spin h-6 w-6 mr-3 text-emerald-500" viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-        </svg>
-        <span>Memuat...</span>
-      </div>
-    `;
+    const loader = routeLoaders.get(path);
+    if (!loader) {
+      currentCleanup = renderNotReady(view, path);
+      scrollTop();
+      return;
+    }
+
     try {
-      await handler(appEl, params);
+      const mod = await loader();
+      if (typeof mod?.mount === 'function') {
+        const result = await mod.mount(view, { path, params });
+        currentCleanup = typeof result === 'function' ? result : null;
+      } else {
+        currentCleanup = renderNotReady(view, path);
+      }
     } catch (err) {
-      console.error('Error rendering route:', err);
-      appEl.innerHTML = `
-        <div class="p-6 bg-rose-50 border border-rose-200 rounded-xl text-rose-700">
-          <h2 class="text-lg font-bold">Terjadi Kesalahan</h2>
-          <p class="mt-1 text-sm">${err.message || 'Gagal memuat halaman.'}</p>
-          <button onclick="window.location.reload()" class="mt-4 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-sm font-medium">
-            Muat Ulang
-          </button>
-        </div>
-      `;
+      const banner = el(
+        'div',
+        { className: 'banner-error', role: 'alert' },
+        el('span', { text: err?.message || 'Gagal memuat halaman.' }),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-soft btn-sm',
+          text: 'Coba lagi',
+          onClick: () => navigate(),
+        })
+      );
+      view.appendChild(banner);
     }
+
+    scrollTop();
+  };
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (isFirstRender || reduced || typeof document.startViewTransition !== 'function') {
+    isFirstRender = false;
+    await swap();
+    return;
   }
-}
 
-function updateNav(activeRoute) {
-  const navLinks = document.querySelectorAll('[data-route]');
-  navLinks.forEach((link) => {
-    const route = link.getAttribute('data-route');
-    if (route === activeRoute) {
-      link.classList.add('bg-slate-800', 'text-white', 'font-semibold');
-      link.classList.remove('text-slate-400', 'hover:bg-slate-800/50');
-    } else {
-      link.classList.remove('bg-slate-800', 'text-white', 'font-semibold');
-      link.classList.add('text-slate-400', 'hover:bg-slate-800/50');
-    }
-  });
-
-  const sidebar = document.getElementById('sidebar');
-  const userHeader = document.getElementById('user-header');
-  if (activeRoute === '#/login') {
-    if (sidebar) sidebar.style.display = 'none';
-    if (userHeader) userHeader.style.display = 'none';
-  } else {
-    if (sidebar) sidebar.style.display = 'flex';
-    if (userHeader) userHeader.style.display = 'flex';
+  activeTransition?.skipTransition();
+  activeTransition = document.startViewTransition(swap);
+  try {
+    await activeTransition.finished;
+  } catch {
+    // Transisi dibatalkan oleh navigasi baru — aman diabaikan
+  } finally {
+    activeTransition = null;
   }
 }
 

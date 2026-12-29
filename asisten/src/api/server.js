@@ -45,7 +45,7 @@ export function createServer() {
   // Reverse proxy support
   app.set('trust proxy', 1);
 
-  // Security headers & CSP (izinkan CDN Tailwind & Chart.js)
+  // Security headers & CSP (izinkan CDN Tailwind, Chart.js, Lenis, dan Google Fonts)
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -56,6 +56,7 @@ export function createServer() {
             "'unsafe-inline'",
             'https://cdn.tailwindcss.com',
             'https://cdn.jsdelivr.net',
+            'https://unpkg.com',
           ],
           styleSrc: [
             "'self'",
@@ -76,8 +77,13 @@ export function createServer() {
   // Cookie parser
   app.use(cookieParser());
 
-  // Sajikan berkas statis dari public/
-  app.use(express.static(publicDir));
+  // Sajikan berkas statis dari public/ dengan ETag & Cache-Control ringan
+  app.use(
+    express.static(publicDir, {
+      etag: true,
+      maxAge: env.NODE_ENV === 'production' ? '1h' : 0,
+    })
+  );
 
   // Global rate limit: 120 per menit per IP untuk rute API
   const apiLimiter = rateLimit({

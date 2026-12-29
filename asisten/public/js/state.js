@@ -1,9 +1,9 @@
 /**
- * State Management & Notification Bus.
- * Sesuai prd.md §14.
+ * State Management, Event Bus & Toast (design-system §6.5).
  */
 
 import { api } from './api.js';
+import { el, iconChip } from './utils/dom.js';
 
 class EventBus {
   constructor() {
@@ -42,18 +42,19 @@ export const bus = new EventBus();
 export const state = {
   user: null,
   isAuthenticated: false,
+  selectedPeriod: null,
 };
 
 export async function checkAuth() {
   try {
     const res = await api.get('/api/auth/me');
     if (res.ok && res.data) {
-      state.user = res.data;
+      state.user = res.data.user || res.data;
       state.isAuthenticated = true;
       bus.emit('auth:change', state.user);
       return state.user;
     }
-  } catch (err) {
+  } catch {
     state.user = null;
     state.isAuthenticated = false;
     bus.emit('auth:change', null);
@@ -61,38 +62,46 @@ export async function checkAuth() {
   return null;
 }
 
+const TOAST_META = {
+  success: { icon: 'check', bg: '#E3F4EE', color: '#1D7A62' },
+  error: { icon: 'info', bg: '#FDECE8', color: '#F26444' },
+  warning: { icon: 'info', bg: '#FEF3C7', color: '#F59E0B' },
+  info: { icon: 'info', bg: '#E8F0FD', color: '#3B7DED' },
+};
+
+/**
+ * Tampilkan toast (design-system §6.5): putih + garis 1px, H48, R8, icon chip 32 R8.
+ * @param {string} message
+ * @param {'success'|'error'|'warning'|'info'} [type='info']
+ * @param {number} [duration=3500]
+ */
 export function showToast(message, type = 'info', duration = 3500) {
   const container = document.getElementById('toast-container');
   if (!container) return;
 
-  const toast = document.createElement('div');
-  const bgColors = {
-    success: 'bg-emerald-600 text-white',
-    error: 'bg-rose-600 text-white',
-    warning: 'bg-amber-600 text-white',
-    info: 'bg-slate-800 text-white',
-  };
-
-  const bg = bgColors[type] || bgColors.info;
-  toast.className = `px-4 py-3 rounded-lg shadow-lg text-sm font-medium flex items-center justify-between gap-3 transition-all transform translate-y-2 opacity-0 duration-200 ${bg}`;
-  toast.innerHTML = `
-    <span>${message}</span>
-    <button class="opacity-75 hover:opacity-100 text-base leading-none">&times;</button>
-  `;
-
-  const closeBtn = toast.querySelector('button');
+  const meta = TOAST_META[type] || TOAST_META.info;
+  let timer = null;
   const remove = () => {
-    toast.classList.add('opacity-0', 'translate-y-2');
-    setTimeout(() => toast.remove(), 200);
+    if (timer) clearTimeout(timer);
+    toast.remove();
   };
-  closeBtn.onclick = remove;
+
+  const toast = el(
+    'div',
+    { className: 'toast', role: 'status' },
+    iconChip(meta.icon, { size: 32, iconSize: 16, bg: meta.bg, color: meta.color }),
+    el('span', { text: String(message || '') }),
+    el('button', {
+      type: 'button',
+      className: 'toast-close',
+      'aria-label': 'Tutup notifikasi',
+      onClick: remove,
+      text: '×',
+    })
+  );
 
   container.appendChild(toast);
-  requestAnimationFrame(() => {
-    toast.classList.remove('opacity-0', 'translate-y-2');
-  });
-
   if (duration > 0) {
-    setTimeout(remove, duration);
+    timer = setTimeout(remove, duration);
   }
 }

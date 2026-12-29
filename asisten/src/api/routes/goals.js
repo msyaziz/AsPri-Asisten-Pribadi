@@ -4,6 +4,7 @@
  */
 
 import { Router } from 'express';
+import { z } from 'zod';
 import {
   addGoal,
   listGoals,
@@ -12,9 +13,38 @@ import {
   deleteGoal,
   contributeGoal,
   getGoalProgress,
+  listGoalContributions,
 } from '../../services/goals.js';
 
 const router = Router();
+
+const contributionsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+});
+
+/** GET /api/goals/contributions — riwayat setoran target tabungan */
+router.get('/contributions', async (req, res) => {
+  const parsed = contributionsQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    return res.status(400).json({
+      ok: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: parsed.error.issues[0]?.message || 'Parameter limit tidak valid.',
+      },
+    });
+  }
+
+  try {
+    const data = await listGoalContributions({ limit: parsed.data.limit });
+    return res.json({ ok: true, data });
+  } catch (err) {
+    return res.status(500).json({
+      ok: false,
+      error: { code: 'LIST_GOAL_CONTRIBUTIONS_FAILED', message: err.message },
+    });
+  }
+});
 
 /** GET /api/goals — daftar goals dengan progress */
 router.get('/', async (req, res) => {
@@ -96,6 +126,7 @@ router.post('/:id/contribute', async (req, res) => {
       pocketId: pocket_id || null,
       categoryId: category_id || null,
       note,
+      source: 'dashboard',
     });
     res.status(201).json({
       ok: true,

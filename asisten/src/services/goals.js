@@ -51,7 +51,15 @@ export async function addGoal(params, client = pool) {
  * @returns {Promise<object>}
  */
 export async function contributeGoal(params, client = pool) {
-  const { goalId, amount, pocketId = null, categoryId = null, note = null, botReplyId = null } = params;
+  const {
+    goalId,
+    amount,
+    pocketId = null,
+    categoryId = null,
+    note = null,
+    botReplyId = null,
+    source = 'teks',
+  } = params;
   if (!goalId) throw new Error('goalId wajib diisi.');
 
   const goal = await getGoalById(goalId, client);
@@ -70,7 +78,7 @@ export async function contributeGoal(params, client = pool) {
       note: note || `Kontribusi target: ${goal.name}`,
       goalId,
       botReplyId,
-      source: 'teks',
+      source,
     },
     client
   );
@@ -232,4 +240,54 @@ export async function deleteGoal(id, client = pool) {
   if (res.rowCount === 0) throw new Error(`Target tabungan ID ${id} tidak ditemukan.`);
   logger.info({ goalId: id }, 'Goal tabungan dihapus (soft)');
   return res.rows[0];
+}
+
+/**
+ * Mengambil daftar riwayat setoran target tabungan beserta ringkasan bulan berjalan.
+ * @param {{ limit?: number }} [options]
+ * @param {import('pg').PoolClient} [client]
+ * @returns {Promise<{ contributions: Array<object>, monthlyTotal: number, monthlyCount: number }>}
+ */
+export async function listGoalContributions({ limit = 50 } = {}, client = pool) {
+  const numLimit = Math.max(1, Math.min(Number(limit) || 50, 100));
+  const curPeriod = await ensureCurrentPeriod(client);
+
+  const [listRes, aggRes] = await Promise.all([
+    client.query(
+      `SELECT
+         t.id, t.tx_date, t.amount::bigint AS amount, t.note, t.source, t.created_at,
+         sg.id AS goal_id, sg.name AS goal_name,
+         p.id AS pocket_id, p.name AS pocket_name
+       FROM transactions t
+       JOIN savings_goals sg ON sg.id = t.goal_id
+       LEFT JOIN pockets p ON p.id = t.pocket_id
+       WHERE t.goal_id IS NOT NULL
+         AND t.deleted_at IS NULL
+         AND t.type = 'keluar'
+       ORDER BY t.tx_date DESC, t.id DESC
+       LIMIT $1`,
+      [numLimit]
+    ),
+    client.query(
+      `SELECT
+         COUNT(id)::int AS monthly_count,
+         COALESCE(SUM(amount), 0)::bigint AS monthly_total
+       FROM transactions
+       WHERE goal_id IS NOT NULL
+         AND deleted_at IS NULL
+         AND type = 'keluar'
+         AND period_id = $1`,
+      [curPeriod.id]
+    ),
+  ]);
+
+  const agg = aggRes.rows[0] || {};
+  return {
+    contributions: listRes.rows.map((r) => ({
+      ...r,
+      amount: Number(r.amount),
+    })),
+    monthlyTotal: Number(agg.monthly_total || 0),
+    monthlyCount: Number(agg.monthly_count || 0),
+  };
 }

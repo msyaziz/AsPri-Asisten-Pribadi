@@ -1,69 +1,44 @@
 /**
- * Application Bootstrap & Main Entrypoint.
- * Sesuai prd.md §14 dan 05-fase5-dashboard-web.md §4.
+ * Bootstrap Aplikasi (rules.md §2–§3).
+ * Tahap ini HANYA mendaftarkan halaman Dashboard (#/).
  */
 
 import { registerRoute, initRouter } from './router.js';
-import { api } from './api.js';
-import { state, checkAuth, bus, showToast } from './state.js';
-import { renderLogin } from './pages/login.js';
-import { renderBeranda } from './pages/beranda.js';
-import { renderTransaksi } from './pages/transaksi.js';
-import { renderKantong } from './pages/kantong.js';
-import { renderKalender } from './pages/kalender.js';
-import { renderCatatan } from './pages/catatan.js';
-import { renderKategori } from './pages/kategori.js';
-import { renderBot } from './pages/bot.js';
-import { renderLog } from './pages/log.js';
-import { renderPengaturan } from './pages/pengaturan.js';
-import { renderLaporan } from './pages/laporan.js';
-import { renderHutang } from './pages/hutang.js';
-import { renderTagihan } from './pages/tagihan.js';
-import { renderTarget } from './pages/target.js';
+import { state, checkAuth, bus } from './state.js';
+import { initShell, startShellPolling, stopShellPolling } from './shell.js';
+import { initScroll } from './utils/scroll.js';
 
-// Daftarkan rute-rute aplikasi
-registerRoute('#/login', renderLogin);
-registerRoute('#/', renderBeranda);
-registerRoute('#/transaksi', renderTransaksi);
-registerRoute('#/kantong', renderKantong);
-registerRoute('#/target', renderTarget);
-registerRoute('#/tagihan', renderTagihan);
-registerRoute('#/hutang', renderHutang);
-registerRoute('#/kalender', renderKalender);
-registerRoute('#/catatan', renderCatatan);
-registerRoute('#/kategori', renderKategori);
-registerRoute('#/laporan', renderLaporan);
-registerRoute('#/bot', renderBot);
-registerRoute('#/log', renderLog);
-registerRoute('#/pengaturan', renderPengaturan);
+// Daftarkan halaman yang sudah dibangun
+registerRoute('', () => import('./pages/beranda.js'));
+registerRoute('login', () => import('./pages/login.js'));
+registerRoute('transaksi', () => import('./pages/transaksi.js'));
+registerRoute('kantong', () => import('./pages/kantong.js'));
+registerRoute('kategori', () => import('./pages/kategori.js'));
+registerRoute('hutang', () => import('./pages/hutang.js'));
+registerRoute('tagihan', () => import('./pages/tagihan.js'));
+registerRoute('target', () => import('./pages/target.js'));
+registerRoute('kalender', () => import('./pages/kalender.js'));
+registerRoute('catatan', () => import('./pages/catatan.js'));
+registerRoute('laporan', () => import('./pages/laporan.js'));
+registerRoute('bot', () => import('./pages/bot.js'));
+registerRoute('log', () => import('./pages/log.js'));
+registerRoute('pengaturan', () => import('./pages/pengaturan.js'));
 
-// Setup tombol Logout & User info
-function setupHeader() {
-  const logoutBtn = document.getElementById('logout-btn');
-  const userEmail = document.getElementById('user-email');
+window.addEventListener('DOMContentLoaded', async () => {
+  initShell();
+  initScroll();
 
   bus.on('auth:change', (user) => {
-    if (user && userEmail) {
-      userEmail.textContent = user.email || 'Admin';
+    if (user) {
+      startShellPolling();
+    } else {
+      stopShellPolling();
     }
   });
 
-  if (logoutBtn) {
-    logoutBtn.onclick = async () => {
-      try {
-        await api.post('/api/auth/logout', {});
-      } catch {}
-      state.user = null;
-      state.isAuthenticated = false;
-      showToast('Anda telah keluar.', 'info');
-      window.location.hash = '#/login';
-    };
-  }
-}
-
-// Inisialisasi aplikasi saat DOM siap
-window.addEventListener('DOMContentLoaded', async () => {
-  setupHeader();
   await checkAuth();
+  if (state.isAuthenticated) {
+    startShellPolling();
+  }
   initRouter();
 });

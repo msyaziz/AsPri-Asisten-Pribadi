@@ -34,9 +34,15 @@ export async function getCategories({ activeOnly = true, type = null } = {}) {
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   const query = `
     SELECT c.id, c.name, c.type, c.default_pocket_id, p.name AS default_pocket_name,
-           c.is_active, c.created_at
+           c.is_active, c.created_at,
+           COALESCE(tx.tx_count, 0)::int AS tx_count
     FROM categories c
     LEFT JOIN pockets p ON p.id = c.default_pocket_id
+    LEFT JOIN LATERAL (
+      SELECT COUNT(t.id)::int AS tx_count
+      FROM transactions t
+      WHERE t.category_id = c.id AND t.deleted_at IS NULL
+    ) tx ON TRUE
     ${whereClause}
     ORDER BY c.id ASC
   `;
